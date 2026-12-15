@@ -2,8 +2,8 @@
 """
 Gemini AI Service integration for StudySync AI Academic GPS.
 Handles Syllabus extraction, AI Quiz Generation, and Dynamic Study Roadmap Generation.
-Provides graceful fallbacks with rich domain-specific data and smart NLP parsing
-if API key is not configured.
+Uses the supported Gemini SDK and keeps quiz questions scoped to their subject and chapter.
+Syllabus extraction retains its local NLP fallback when AI is unavailable.
 """
 
 import os
@@ -13,7 +13,7 @@ import logging
 from typing import List, Dict, Any, Optional
 
 try:
-    import google.generativeai as genai
+    from google import genai
 except ImportError:
     genai = None
 
@@ -22,13 +22,18 @@ from mock_data import QUIZ_BANK
 logger = logging.getLogger("studysync.gemini")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+gemini_client = (
+    genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=genai.types.HttpOptions(timeout=15_000),
+    )
+    if GEMINI_API_KEY and genai
+    else None
+)
 
-if GEMINI_API_KEY and genai:
-    try:
-        genai.configure(api_key=GEMINI_API_KEY)
-        logger.info("Gemini AI API configured successfully.")
-    except Exception as e:
-        logger.warning("Failed to configure Gemini: %s", e)
+if gemini_client:
+    logger.info("Gemini AI API configured with model %s.", GEMINI_MODEL)
 
 
 def parse_syllabus_nlp(syllabus_text: str, subject_name: str) -> Dict[str, Any]:
@@ -195,9 +200,8 @@ def extract_syllabus_with_ai(syllabus_text: str, subject_name: str = "DBMS") -> 
     """
     Extracts Subject Name, Topics, and Subtopics using Gemini or intelligent NLP parser.
     """
-    if GEMINI_API_KEY and genai and syllabus_text.strip():
+    if gemini_client and syllabus_text.strip():
         try:
-            model = genai.GenerativeModel("gemini-1.5-flash")
             prompt = f"""
             You are an Academic Curriculum Expert. Analyze this syllabus content for subject '{subject_name}':
             \"\"\"{syllabus_text[:4000]}\"\"\"
@@ -216,7 +220,10 @@ def extract_syllabus_with_ai(syllabus_text: str, subject_name: str = "DBMS") -> 
             }}
             Return ONLY raw valid JSON, no markdown formatting.
             """
-            response = model.generate_content(prompt)
+            response = gemini_client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+            )
             clean_text = response.text.strip().replace("```json", "").replace("```", "")
             parsed = json.loads(clean_text)
             if parsed and parsed.get("topics") and len(parsed["topics"]) > 0:
@@ -228,56 +235,127 @@ def extract_syllabus_with_ai(syllabus_text: str, subject_name: str = "DBMS") -> 
     return parse_syllabus_nlp(syllabus_text, subject_name)
 
 
-def generate_dynamic_roadmap(subject_name: str, topics: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def generate_dynamic_roadmap(
+    subject_name: str,
+    topics: List[Dict[str, Any]],
+    topic_mastery: Optional[Dict[str, int]] = None,
+    attempted_topics: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
     """
-    Builds a structured 4-to-6 week GPS roadmap specifically for the given syllabus topics.
+    Builds a complete, chapter-based roadmap for structured curricula.
     """
     if not topics:
-        topics = [
-            {"name": f"{subject_name} Core Foundations", "subtopics": ["Principles", "Key Concepts"]},
-            {"name": f"{subject_name} In-depth Analysis", "subtopics": ["Methods", "Problem Solving"]},
-            {"name": f"{subject_name} Comprehensive Exam Review", "subtopics": ["Exam Practice", "High-Weightage Topics"]}
+        return []
+
+    topic_mastery = topic_mastery or {}
+    attempted_topic_set = set(attempted_topics or [])
+    roadmap_items = []
+    if any(topic.get("unit") for topic in topics):
+        grouped_topics = {}
+        for topic in topics:
+            group_key = (topic.get("subject", ""), topic.get("unit") or topic.get("name", ""))
+            grouped_topics.setdefault(group_key, []).append(topic)
+        for (subject, unit), unit_topics in grouped_topics.items():
+            batches = []
+            batch = []
+            batch_hours = 0
+            for chapter in unit_topics:
+                chapter_hours = chapter.get("studyHours", 8)
+                if batch and batch_hours + chapter_hours > 16:
+                    batches.append((batch, batch_hours))
+                    batch = []
+                    batch_hours = 0
+                batch.append(chapter)
+                batch_hours += chapter_hours
+            if batch:
+                batches.append((batch, batch_hours))
+
+            for part, (batch_topics, study_hours) in enumerate(batches, start=1):
+                chapter_names = [
+                    topic["name"] for topic in batch_topics if topic.get("name")
+                ]
+                unit_title = f"{subject}: {unit}" if subject else unit
+                if len(batches) > 1:
+                    unit_title = f"{unit_title} (Part {part})"
+                scores = [
+                    topic_mastery[topic["name"]]
+                    for topic in batch_topics
+                    if topic.get("name") in attempted_topic_set
+                    and topic.get("name") in topic_mastery
+                ]
+                roadmap_items.append({
+                    "name": unit_title,
+                    "chapters": chapter_names,
+                    "subtopics": chapter_names + [
+                        subtopic
+                        for topic in batch_topics
+                        for subtopic in topic.get("subtopics", [])
+                    ],
+                    "studyHours": study_hours,
+                    "priorityScore": min(scores) if scores else None,
+                })
+    else:
+        roadmap_items = [
+            {
+                **topic,
+                "chapters": [topic.get("name")] if topic.get("name") else [],
+                "priorityScore": topic_mastery.get(topic.get("name"))
+                if topic.get("name") in attempted_topic_set
+                else None,
+            }
+            for topic in topics
         ]
 
+    roadmap_items = sorted(
+        enumerate(roadmap_items),
+        key=lambda item: (
+            item[1].get("priorityScore") is None,
+            item[1].get("priorityScore", 0),
+            item[0],
+        ),
+    )
+    roadmap_items = [item for _, item in roadmap_items]
     weeks = []
     colors = ["#EF4444", "#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899"]
-    priorities = ["Critical", "High", "Medium", "Medium", "Reinforcement", "Final Sprint"]
 
-    for idx, topic in enumerate(topics[:6]):
+    for idx, topic in enumerate(roadmap_items):
         week_num = idx + 1
         t_name = topic.get("name", f"Module {week_num}")
         subtopics = topic.get("subtopics", [])
         status = "current" if idx == 0 else "upcoming"
         color = colors[idx % len(colors)]
-        priority = priorities[idx % len(priorities)]
+        priority_score = topic.get("priorityScore")
+        priority = (
+            "Not assessed" if priority_score is None
+            else "Critical" if priority_score < 60
+            else "High" if priority_score < 75
+            else "Reinforcement"
+        )
+        route_key = re.sub(r"[^a-z0-9]+", "-", t_name.lower()).strip("-")
 
         m_list = []
-        # Milestone 1: Theory
         m_list.append({
-            "id": f"m_{week_num}_1",
+            "id": f"m_{route_key}_1",
             "title": f"Master core definitions and theoretical foundation of {t_name}",
-            "done": (idx == 0)
+            "done": False
         })
 
-        # Milestone 2: Subtopics drill
         if subtopics:
             sub_sample = ", ".join(subtopics[:2])
             m_list.append({
-                "id": f"m_{week_num}_2",
+                "id": f"m_{route_key}_2",
                 "title": f"Drill key subtopics: {sub_sample}",
                 "done": False
             })
 
-        # Milestone 3: Problem solving / implementation
         m_list.append({
-            "id": f"m_{week_num}_3",
+            "id": f"m_{route_key}_3",
             "title": f"Solve 10 university examination / numerical problems for {t_name}",
             "done": False
         })
 
-        # Milestone 4: Diagnostic Assessment
         m_list.append({
-            "id": f"m_{week_num}_4",
+            "id": f"m_{route_key}_4",
             "title": f"Pass {t_name} Diagnostic Quiz on StudySync with >= 80% accuracy",
             "done": False
         })
@@ -286,8 +364,9 @@ def generate_dynamic_roadmap(subject_name: str, topics: List[Dict[str, Any]]) ->
             "week": f"Week {week_num}",
             "title": f"{t_name} Deep Dive & Mastery",
             "description": f"Targeted study schedule for {subject_name}: Focus on {t_name} concepts, subtopics, and high-frequency exam questions.",
+            "chapters": topic.get("chapters", []),
             "status": status,
-            "estimatedHours": 8 + (idx % 3),
+            "estimatedHours": topic.get("studyHours", 8),
             "priority": priority,
             "routeColor": color,
             "milestones": m_list
@@ -296,17 +375,32 @@ def generate_dynamic_roadmap(subject_name: str, topics: List[Dict[str, Any]]) ->
     return weeks
 
 
-def generate_ai_quiz(topic: str, difficulty: str = "Medium", count: int = 5) -> List[Dict[str, Any]]:
+def generate_ai_quiz(
+    topic: str,
+    difficulty: str = "Medium",
+    count: int = 5,
+    subject: str = "General",
+    subtopics: Optional[List[str]] = None,
+    related_concepts: Optional[List[str]] = None,
+    exam_name: str = "IIT-JEE Advanced",
+) -> List[Dict[str, Any]]:
     """
-    Generates MCQ questions targeted at weak topics using Gemini or curated/dynamic question bank.
-    Works for ANY topic, not just DBMS!
+    Generates subject-scoped MCQs, uses a matching curated set, or checks syllabus alignment.
     """
-    if GEMINI_API_KEY and genai:
+    if topic in QUIZ_BANK:
+        return QUIZ_BANK[topic][:count]
+
+    generation_error = None
+    if gemini_client:
         try:
-            model = genai.GenerativeModel("gemini-1.5-flash")
+            subtopic_context = ", ".join(subtopics or [])
             prompt = f"""
-            Generate a {count}-question multiple choice quiz on the academic topic '{topic}' at difficulty level '{difficulty}'.
-            Target university students.
+            Create exactly {count} original multiple-choice questions for {subject} in {exam_name}.
+            Chapter: '{topic}'. Difficulty: '{difficulty}'.
+            Stay strictly within this chapter and its listed syllabus points: {subtopic_context or topic}.
+            Use accurate subject-specific facts and calculations. Do not mix questions from another subject.
+            Make each question distinct, give exactly four plausible options, one unambiguous correct answer,
+            and a concise worked explanation. Do not use generic study-skills or computer-science questions.
 
             Return strictly a JSON array of objects with schema:
             [
@@ -321,83 +415,74 @@ def generate_ai_quiz(topic: str, difficulty: str = "Medium", count: int = 5) -> 
             ]
             Return ONLY raw valid JSON, no markdown formatting.
             """
-            response = model.generate_content(prompt)
+            response = gemini_client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+                config={"response_mime_type": "application/json"},
+            )
             clean_text = response.text.strip().replace("```json", "").replace("```", "")
-            return json.loads(clean_text)
+            questions = json.loads(clean_text)
+            if not isinstance(questions, list) or len(questions) != count:
+                raise ValueError(f"Expected {count} quiz questions")
+            for index, question in enumerate(questions):
+                if (
+                    not isinstance(question, dict)
+                    or not isinstance(question.get("question"), str)
+                    or len(question.get("options", [])) != 4
+                    or not isinstance(question.get("correctAnswer"), int)
+                    or question["correctAnswer"] not in range(4)
+                ):
+                    raise ValueError(f"Quiz question {index + 1} has an invalid shape")
+                question["id"] = f"q-{index + 1}"
+                question["topic"] = topic
+                question["subject"] = subject
+            return questions
         except Exception as e:
-            logger.error("Gemini quiz generation error: %s. Using contextual question generator.", e)
+            logger.error("Gemini quiz generation failed for %s / %s: %s", subject, topic, e)
+            generation_error = e
 
-    # Check curated topic bank first
-    if topic in QUIZ_BANK:
-        return QUIZ_BANK[topic][:count]
+    concepts = list(dict.fromkeys(
+        concept.strip()
+        for concept in (subtopics or [])
+        if isinstance(concept, str) and concept.strip()
+    ))
+    if not concepts:
+        concepts = [topic]
+    distractors = list(dict.fromkeys(
+        concept.strip()
+        for concept in (related_concepts or [])
+        if isinstance(concept, str)
+        and concept.strip()
+        and concept.strip() not in concepts
+    ))
+    if len(distractors) < 3:
+        reason = "The curriculum does not contain enough related concepts for a four-option fallback quiz."
+        if generation_error:
+            raise RuntimeError(f"{reason} AI generation also failed.") from generation_error
+        raise RuntimeError(reason)
 
-    # Dynamically generate realistic, contextual MCQs for ANY custom topic
-    dynamic_questions = [
-        {
-            "id": f"q-{abs(hash(topic + '1')) % 10000}",
-            "topic": topic,
-            "question": f"What is the primary objective or principle behind '{topic}' in modern computer systems & software design?",
-            "options": [
-                f"To ensure optimal efficiency, consistency, and standard constraints across {topic} operations",
-                f"To completely eliminate the need for computational memory and storage allocation",
-                f"To bypass security verifications and accelerate raw hardware throughput",
-                f"To restrict execution strictly to single-threaded sequential execution models"
-            ],
-            "correctAnswer": 0,
-            "explanation": f"In {topic}, the core objective is maintaining correctness, structural integrity, and predictable operational behavior under standard constraints."
-        },
-        {
-            "id": f"q-{abs(hash(topic + '2')) % 10000}",
-            "topic": topic,
-            "question": f"Which of the following is considered a critical architectural challenge or trade-off when implementing '{topic}'?",
-            "options": [
-                "Complete inability to execute on 64-bit microprocessor architectures",
-                "Balancing throughput and resource utilization vs. processing latency and synchronization overhead",
-                "Requirement that all data structures be strictly stored in Read-Only Memory (ROM)",
-                "Lack of support for any standard high-level programming languages"
-            ],
-            "correctAnswer": 1,
-            "explanation": f"A fundamental engineering trade-off in {topic} involves balancing concurrency and resource utilization against processing latency and synchronization."
-        },
-        {
-            "id": f"q-{abs(hash(topic + '3')) % 10000}",
-            "topic": topic,
-            "question": f"When evaluating formal performance benchmarks for '{topic}', which criteria is prioritized in university examinations?",
-            "options": [
-                "Physical chassis dimensions of the server hosting the environment",
-                "Alphabetical order of function definitions in the source repository",
-                "Worst-case algorithmic complexity, state invariants, and correctness guarantees",
-                "Visual color scheme selected for command-line output logs"
-            ],
-            "correctAnswer": 2,
-            "explanation": f"Examiners prioritize worst-case time/space bounds, consistency invariants, and formal correctness guarantees for {topic}."
-        },
-        {
-            "id": f"q-{abs(hash(topic + '4')) % 10000}",
-            "topic": topic,
-            "question": f"In a production system where a fault occurs during a '{topic}' routine, what is the standard recovery protocol?",
-            "options": [
-                "Immediately format all connected hard drives and reinstall operating systems",
-                "Ignore the error and write corrupted intermediate data to persistent disks",
-                "Terminate all network connections permanently without diagnostic logging",
-                "Roll back to the nearest validated checkpoint, replay write-ahead logs, or enforce idempotency"
-            ],
-            "correctAnswer": 3,
-            "explanation": f"Reliable implementations of {topic} guarantee fault tolerance via checkpoint rollbacks, write-ahead logging (WAL), or idempotent recovery."
-        },
-        {
-            "id": f"q-{abs(hash(topic + '5')) % 10000}",
-            "topic": topic,
-            "question": f"Which pattern or methodology is universally recommended when modularizing and scaling '{topic}'?",
-            "options": [
-                "Decoupled modular architecture with standardized interfaces and abstraction boundaries",
-                "Monolithic shared-everything architecture with tight hardware coupling",
-                "Direct unbuffered writes to peripheral tape drives",
-                "Eliminating all validation checks and error recovery routines"
-            ],
-            "correctAnswer": 0,
-            "explanation": f"Decoupled, modular abstractions allow {topic} subsystems to scale independently while keeping fault domains isolated."
-        }
-    ]
+    fallback_count = min(count, len(concepts))
+    questions = []
+    for index, concept in enumerate(concepts[:fallback_count]):
+        choices = [concept]
+        for offset in range(len(distractors)):
+            candidate = distractors[(index * 3 + offset) % len(distractors)]
+            if candidate not in choices:
+                choices.append(candidate)
+            if len(choices) == 4:
+                break
 
-    return dynamic_questions[:count]
+        correct_answer = index % len(choices)
+        choices[0], choices[correct_answer] = choices[correct_answer], choices[0]
+        questions.append({
+            "id": f"q-syllabus-{index + 1}",
+            "topic": topic,
+            "subject": subject,
+            "question": f"Which concept is listed under '{topic}' in this curriculum?",
+            "options": choices,
+            "correctAnswer": correct_answer,
+            "explanation": f"The curriculum lists '{concept}' under '{topic}'.",
+            "_assessmentMode": "syllabus_fallback",
+        })
+
+    return questions

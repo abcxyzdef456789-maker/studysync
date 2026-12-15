@@ -12,7 +12,9 @@ import {
   Sparkles,
   UserCheck,
   ChevronRight,
-  ShieldCheck
+  Users,
+  Lock,
+  GraduationCap
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -26,8 +28,10 @@ export default function Sidebar({ isOpen, onClose }) {
     { to: '/learning-dna', label: 'Learning DNA', icon: Dna },
     { to: '/roadmap', label: 'Roadmap', icon: Compass, badge: 'GPS' },
     { to: '/resources', label: 'Resources', icon: Library },
+    { to: '/learn', label: 'Learn & Courses', icon: GraduationCap, badge: 'New' },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-    { to: '/predictor', label: 'Exam Predictor', icon: Sparkles, highlight: true },
+    { to: '/predictor', label: 'Universal Predictor', icon: Sparkles, highlight: true },
+    { to: '/parent-teacher', label: 'Parent & Teacher', icon: Users, badge: 'Dual View' },
   ];
 
   return (
@@ -104,17 +108,17 @@ export default function Sidebar({ isOpen, onClose }) {
 
       {/* Student Profile Card Footer */}
       <div className="p-4 border-t border-slate-800/80 bg-slate-950/60 flex items-center justify-between">
-        <div className="flex items-center gap-3 truncate">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm shadow">
-            {user?.name ? user.name.charAt(0) : 'R'}
+        <div className="flex items-center gap-2.5 truncate">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+            {user?.name ? user.name.charAt(0) : 'S'}
           </div>
           <div className="truncate">
-            <p className="text-xs font-semibold text-white truncate">{user?.name || 'Rahul Kumar'}</p>
-            <p className="text-[11px] text-slate-400 truncate">{user?.semester || '5th Sem'} • {user?.branch || 'CS'}</p>
+            <p className="text-xs font-semibold text-white truncate">{user?.name || 'Student'}</p>
+            <p className="text-[10px] text-slate-400 truncate">{user?.gradeOrClass || user?.tier || 'Academic Track'}</p>
           </div>
         </div>
-        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-          84%
+        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
+          {user?.readinessScore == null ? '—' : `${user.readinessScore}%`}
         </span>
       </div>
     </aside>

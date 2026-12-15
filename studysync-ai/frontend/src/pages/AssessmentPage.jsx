@@ -18,7 +18,7 @@ import {
   BookOpen,
   ChevronDown
 } from 'lucide-react';
-import { fetchFromApi } from '../api';
+import { requestFromApi } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useCurriculum } from '../context/CurriculumContext';
 
@@ -28,8 +28,19 @@ export default function AssessmentPage() {
   const { user, setUser } = useAuth();
   const { syllabusList, activeSyllabusId, activeSyllabus, switchSubject } = useCurriculum();
 
-  const [topics, setTopics] = useState(['Process Management & CPU Scheduling', 'Process Synchronization & Concurrency', 'Deadlocks & Avoidance Algorithms']);
-  const [selectedTopic, setSelectedTopic] = useState(searchParams.get('topic') || '');
+  const activeSyllabusTopics = activeSyllabus?.topics || [];
+  const subjectOptions = activeSyllabus?.subjects?.length
+    ? activeSyllabus.subjects.map(({ id, name }) => ({ id, name }))
+    : [...new Map(activeSyllabusTopics.map((topic) => [
+      topic.subjectId || 'all',
+      { id: topic.subjectId || 'all', name: topic.subject || activeSyllabus?.subjectName || 'All chapters' }
+    ])).values()];
+  const initialSubjectId = searchParams.get('subject') || subjectOptions[0]?.id || '';
+  const initialTopics = activeSyllabusTopics.filter((topic) => (
+    !initialSubjectId || (topic.subjectId || 'all') === initialSubjectId
+  ));
+  const [selectedSubjectId, setSelectedSubjectId] = useState(initialSubjectId);
+  const [selectedTopic, setSelectedTopic] = useState(searchParams.get('topic') || initialTopics[0]?.name || '');
   const [difficulty, setDifficulty] = useState('Medium');
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -37,80 +48,78 @@ export default function AssessmentPage() {
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [scoreResult, setScoreResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [quizError, setQuizError] = useState('');
+  const [assessmentMode, setAssessmentMode] = useState('standard');
+  const subjectTopics = activeSyllabusTopics.filter((topic) => (
+    !selectedSubjectId || (topic.subjectId || 'all') === selectedSubjectId
+  ));
+  const selectedSubject = subjectOptions.find((subject) => subject.id === selectedSubjectId);
+  const activeTopic = subjectTopics.find((topic) => topic.name === selectedTopic);
 
-  useEffect(() => {
-    async function loadTopics() {
-      const data = await fetchFromApi('/assessment/topics');
-      if (data && data.length > 0) {
-        setTopics(data);
-        const queryTopic = searchParams.get('topic');
-        if (queryTopic) {
-          const match = data.find(t => t.toLowerCase().includes(queryTopic.toLowerCase())) || queryTopic;
-          setSelectedTopic(match);
-        } else if (!selectedTopic || !data.includes(selectedTopic)) {
-          setSelectedTopic(data[0]);
-        }
-      }
+  const handleSyllabusSwitch = async (syllabusId) => {
+    try {
+      await switchSubject(syllabusId);
+      setQuizError('');
+    } catch (error) {
+      setQuizError(error.message || 'Could not switch the active syllabus.');
     }
-    loadTopics();
-  }, [searchParams, activeSyllabusId]);
+  };
 
   useEffect(() => {
-    if (selectedTopic) {
+    const syllabusTopics = activeSyllabus?.topics || [];
+    const queryTopic = searchParams.get('topic');
+    const requestedTopic = queryTopic && syllabusTopics.find((topic) => (
+      topic.name.toLowerCase().includes(queryTopic.toLowerCase())
+    ));
+    const nextSubjectId = requestedTopic?.subjectId
+      || searchParams.get('subject')
+      || activeSyllabus?.subjects?.[0]?.id
+      || syllabusTopics[0]?.subjectId
+      || 'all';
+    const firstTopic = syllabusTopics.find((topic) => (
+      (topic.subjectId || 'all') === nextSubjectId
+    ));
+    setSelectedSubjectId(nextSubjectId);
+    setSelectedTopic(requestedTopic?.name || firstTopic?.name || '');
+  }, [activeSyllabus, activeSyllabusId, searchParams]);
+
+  useEffect(() => {
+    if (activeTopic) {
       loadQuiz(selectedTopic, difficulty);
     }
-  }, [selectedTopic, difficulty]);
+  }, [activeTopic?.name, selectedSubjectId, selectedTopic, difficulty]);
 
   const loadQuiz = async (topic, diff) => {
     setLoading(true);
+    setQuizError('');
+    setQuestions([]);
     setQuizSubmitted(false);
     setSelectedAnswers({});
     setCurrentIndex(0);
     setScoreResult(null);
+    setAssessmentMode('standard');
 
-    const res = await fetchFromApi('/assessment/generate', {
-      method: 'POST',
-      body: JSON.stringify({ topic, difficulty: diff, count: 5 })
-    });
-
-    if (res && res.questions && res.questions.length > 0) {
+    try {
+      const res = await requestFromApi('/assessment/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          topic,
+          syllabusId: activeSyllabusId,
+          subject: selectedSubject?.name,
+          difficulty: diff,
+          count: 5
+        })
+      });
+      if (!res?.questions?.length) {
+        throw new Error('No questions were returned for this chapter.');
+      }
       setQuestions(res.questions);
-    } else {
-      // Local fallback for 5 MCQs
-      setQuestions([
-        {
-          id: 'q-1',
-          question: `In DBMS ${topic}, which ACID property ensures transactions are treated as atomic units (all-or-nothing)?`,
-          options: ['Atomicity', 'Consistency', 'Isolation', 'Durability'],
-          difficulty: diff
-        },
-        {
-          id: 'q-2',
-          question: `What is the main goal when testing schedules in ${topic}?`,
-          options: ['Conflict Serializability', 'Buffer Pool Replacement', 'Disk I/O Optimization', 'Table Partitioning'],
-          difficulty: diff
-        },
-        {
-          id: 'q-3',
-          question: `Under Strict Two-Phase Locking, when are exclusive write locks freed?`,
-          options: ['Immediately after write', 'During growing phase', 'Only upon transaction commit or abort', 'When timer expires'],
-          difficulty: diff
-        },
-        {
-          id: 'q-4',
-          question: `A Precedence Graph contains a directed cycle. What does this indicate?`,
-          options: ['Schedule is Conflict Serializable', 'Schedule is NOT Conflict Serializable', 'Schedule is Deadlock-Proof', 'Transactions are aborted'],
-          difficulty: diff
-        },
-        {
-          id: 'q-5',
-          question: `Which algorithm resolves deadlocks by killing younger transactions?`,
-          options: ['Wait-Die / Wound-Wait', 'Round Robin', 'LRU Page Fault', 'Binary Search'],
-          difficulty: diff
-        }
-      ]);
+      setAssessmentMode(res.assessmentMode || 'standard');
+    } catch (error) {
+      setQuizError(error.message || 'Could not generate an assessment for this chapter.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleSelectOption = (optIndex) => {
@@ -124,19 +133,19 @@ export default function AssessmentPage() {
 
   const handleSubmit = async () => {
     setLoading(true);
-    const res = await fetchFromApi('/assessment/submit', {
-      method: 'POST',
-      body: JSON.stringify({
-        topic: selectedTopic,
-        answers: selectedAnswers
-      })
-    });
-
-    if (res) {
+    setQuizError('');
+    try {
+      const res = await requestFromApi('/assessment/submit', {
+        method: 'POST',
+        body: JSON.stringify({
+          topic: selectedTopic,
+          syllabusId: activeSyllabusId,
+          answers: selectedAnswers
+        })
+      });
       setScoreResult(res);
       setQuizSubmitted(true);
 
-      // Trigger confetti on good score!
       if (res.scorePercentage >= 60) {
         confetti({
           particleCount: 100,
@@ -145,31 +154,14 @@ export default function AssessmentPage() {
         });
       }
 
-      // Update user state if improved
-      if (user && res.scorePercentage >= 75) {
-        setUser((prev) => ({
-          ...prev,
-          readinessScore: Math.min(100, prev.readinessScore + 3),
-          expectedMarks: Math.min(100, prev.expectedMarks + 2)
-        }));
+      if (user && res.profileUpdate) {
+        setUser((prev) => ({ ...prev, ...res.profileUpdate }));
       }
-    } else {
-      // Fallback submission evaluation
-      const total = questions.length;
-      const correct = 4;
-      const pct = 80;
-      setScoreResult({
-        topic: selectedTopic,
-        totalQuestions: total,
-        correctCount: correct,
-        scorePercentage: pct,
-        passed: true,
-        recommendation: 'Outstanding progress! Your Academic GPS score increased.'
-      });
-      setQuizSubmitted(true);
-      confetti({ particleCount: 80, spread: 60 });
+    } catch (error) {
+      setQuizError(error.message || 'Could not submit this assessment.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const currentQ = questions[currentIndex];
@@ -188,7 +180,7 @@ export default function AssessmentPage() {
             Topic Assessment & AI Quiz Generator
           </h1>
           <p className="text-slate-600 text-sm mt-1">
-            5 Multiple Choice Questions per topic to pinpoint weak spots and recalibrate your Academic GPS.
+            Up to 5 multiple-choice questions per topic to pinpoint weak spots and recalibrate your Academic GPS.
           </p>
         </div>
 
@@ -199,7 +191,7 @@ export default function AssessmentPage() {
             <BookOpen className="w-4 h-4 text-blue-600 shrink-0" />
             <select
               value={activeSyllabusId}
-              onChange={(e) => switchSubject(e.target.value)}
+              onChange={(e) => handleSyllabusSwitch(e.target.value)}
               className="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer pr-2 max-w-[160px] truncate"
             >
               {syllabusList.map((s) => (
@@ -230,36 +222,101 @@ export default function AssessmentPage() {
         </div>
       </div>
 
-      {/* Topic Switcher Bar */}
-      <div className="flex flex-wrap items-center gap-2 pb-2">
-        {topics.map((t) => {
-          const isWeak = activeSyllabus?.topics?.find((tp) => tp.name === t)?.status === 'weak' || t === 'Transactions';
-          return (
+      {activeSyllabus?.syllabusSource && (
+        <p className="text-xs text-slate-500">
+          Curriculum scope: {activeSyllabus.syllabusVersion}.{' '}
+          <a
+            href={activeSyllabus.syllabusSource}
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold text-blue-700 underline underline-offset-2"
+          >
+            View official syllabus
+          </a>
+        </p>
+      )}
+
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Choose assessment subject and chapter">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Assessment subjects">
+          {subjectOptions.map((subject) => (
             <button
-              key={t}
-              onClick={() => setSelectedTopic(t)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border ${
-                selectedTopic === t
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-md'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400'
+              key={subject.id}
+              type="button"
+              role="tab"
+              aria-selected={selectedSubjectId === subject.id}
+              onClick={() => {
+                setSelectedSubjectId(subject.id);
+                setQuestions([]);
+                setQuizError('');
+                const firstTopic = activeSyllabusTopics.find((topic) => (
+                  (topic.subjectId || 'all') === subject.id
+                ));
+                setSelectedTopic(firstTopic?.name || '');
+              }}
+              className={`rounded-xl border px-4 py-2 text-sm font-bold transition ${
+                selectedSubjectId === subject.id
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400'
               }`}
             >
-              <span>{t}</span>
-              {isWeak && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-400 text-slate-950 font-black">
-                  Weak Focus
-                </span>
-              )}
+              {subject.name}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_2fr] md:items-center">
+          <label className="space-y-1.5 text-xs font-semibold text-slate-600">
+            {selectedSubject?.name || 'Subject'} chapter
+            <select
+              value={selectedTopic}
+              onChange={(event) => setSelectedTopic(event.target.value)}
+              disabled={!subjectTopics.length}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
+            >
+              {!subjectTopics.length && <option value="">No chapters available</option>}
+              {subjectTopics.map((topic) => (
+                <option key={topic.id || topic.name} value={topic.name}>
+                  {topic.unit ? `${topic.unit} — ` : ''}{topic.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            <p className="font-bold text-slate-800">{activeTopic?.name || 'Curriculum loading'}</p>
+            {activeTopic?.subtopics?.length > 0 ? (
+              <p className="mt-1 leading-5">
+                Covers: {activeTopic.subtopics.join(' · ')}
+              </p>
+            ) : (
+              <p className="mt-1 leading-5">
+                {subjectTopics.length
+                  ? 'Chapter topics will be used to focus your assessment.'
+                  : 'This curriculum has no chapters yet. Add a syllabus to create assessments.'}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
 
       {loading ? (
         <div className="glass-card rounded-3xl p-16 text-center">
           <Sparkles className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-3" />
           <h3 className="text-lg font-bold text-slate-800">Generating AI Assessment...</h3>
           <p className="text-xs text-slate-500 mt-1">Crafting university standard MCQs for {selectedTopic}</p>
+        </div>
+      ) : quizError ? (
+        <div className="glass-card rounded-3xl border border-amber-200 bg-amber-50 p-8 text-center" role="alert">
+          <AlertTriangle className="mx-auto mb-3 h-9 w-9 text-amber-600" />
+          <h2 className="text-lg font-bold text-slate-900">Assessment unavailable</h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">{quizError}</p>
+          <button
+            type="button"
+            onClick={() => selectedTopic && loadQuiz(selectedTopic, difficulty)}
+            disabled={!selectedTopic}
+            className="mt-5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-50"
+          >
+            Try again
+          </button>
         </div>
       ) : quizSubmitted && scoreResult ? (
         /* Quiz Completion & Topic-Wise Score Result Screen */
@@ -272,12 +329,16 @@ export default function AssessmentPage() {
               Assessment Completed: {scoreResult.topic}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Academic GPS Telemetry Updated
+              {scoreResult.assessmentMode === 'syllabus_fallback'
+                ? 'Syllabus check only — mastery tracking was not changed.'
+                : 'Academic GPS Telemetry Updated'}
             </p>
 
             <div className="mt-6 flex items-center justify-center gap-6">
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 w-36">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Score</p>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                  {scoreResult.assessmentMode === 'syllabus_fallback' ? 'Syllabus recall' : 'Score'}
+                </p>
                 <p className="text-3xl font-black text-blue-600 mt-1">
                   {scoreResult.scorePercentage}%
                 </p>
@@ -285,13 +346,24 @@ export default function AssessmentPage() {
               </div>
 
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 w-36">
-                <p className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider">Status</p>
-                <p className="text-xl font-black text-emerald-700 mt-2">
-                  {scoreResult.scorePercentage >= 60 ? 'Mastered' : 'Needs Practice'}
+                <p className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider">
+                  {scoreResult.assessmentMode === 'syllabus_fallback' ? 'Assessment type' : 'Status'}
                 </p>
-                <p className="text-[11px] text-emerald-600 font-medium">Difficulty: {difficulty}</p>
+                <p className="text-xl font-black text-emerald-700 mt-2">
+                  {scoreResult.assessmentMode === 'syllabus_fallback'
+                    ? 'Syllabus check'
+                    : scoreResult.scorePercentage >= 60 ? 'Mastered' : 'Needs Practice'}
+                </p>
+                <p className="text-[11px] text-emerald-600 font-medium">
+                  {scoreResult.assessmentMode === 'syllabus_fallback' ? 'Not a mastery score' : `Difficulty: ${difficulty}`}
+                </p>
               </div>
             </div>
+            {scoreResult.assessmentMode === 'syllabus_fallback' && (
+              <p className="mx-auto mt-4 max-w-xl text-xs text-amber-700">
+                AI quiz generation is currently unavailable. These questions check whether concepts are listed under this chapter; they do not test subject knowledge.
+              </p>
+            )}
           </div>
 
           {/* Feedback & Detailed breakdown */}
@@ -322,8 +394,18 @@ export default function AssessmentPage() {
                     <div className="flex items-start gap-2">
                       {item.isCorrect ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      ) : (
+                      ) : questions.length > 0 ? (
                         <XCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      ) : (
+                        <div className="glass-card rounded-3xl border border-slate-200 p-10 text-center">
+                          <BookOpen className="mx-auto mb-3 h-9 w-9 text-blue-600" />
+                          <h2 className="text-lg font-bold text-slate-900">Choose a subject and chapter</h2>
+                          <p className="mt-2 text-sm text-slate-600">
+                            {activeSyllabus?.syllabusSource
+                              ? 'Physics, Chemistry, and Mathematics are organized as separate JEE subjects.'
+                              : 'Add or select a syllabus with chapters to start an assessment.'}
+                          </p>
+                        </div>
                       )}
                       <div>
                         <p className="font-bold text-slate-900">
@@ -384,6 +466,11 @@ export default function AssessmentPage() {
           </div>
 
           {/* Question Text */}
+          {assessmentMode === 'syllabus_fallback' && (
+            <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800" role="status">
+              AI quiz generation is unavailable, so this is a syllabus-alignment check, not a subject-mastery assessment.
+            </p>
+          )}
           {currentQ && (
             <div>
               <h2 className="text-xl font-heading font-black text-slate-900 leading-snug mb-6">

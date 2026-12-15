@@ -19,14 +19,16 @@ import {
   BookOpen,
   PlusCircle,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Users,
+  Heart
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCurriculum } from '../context/CurriculumContext';
 import { fetchFromApi } from '../api';
 
 export default function Navbar({ onToggleSidebar }) {
-  const { user, setUser, logout, resetToDemo, updateProfile } = useAuth();
+  const { user, setUser, logout, updateProfile } = useAuth();
   const {
     syllabusList,
     activeSyllabusId,
@@ -50,10 +52,10 @@ export default function Navbar({ onToggleSidebar }) {
 
   // Profile edit form state
   const [profileForm, setProfileForm] = useState({
-    name: user?.name || 'Rahul Kumar',
-    branch: user?.branch || 'Computer Science & Engineering',
-    semester: user?.semester || '5th Semester',
-    targetExam: user?.targetExam || 'End-Semester University Finals',
+    name: user?.name || 'Student',
+    branch: user?.branch || user?.grade || 'Class 12 PCM / Competitive',
+    semester: user?.semester || user?.grade || 'Senior Secondary',
+    targetExam: user?.targetExam || 'IIT-JEE & Board Exams',
     targetDate: user?.targetDate || '2026-11-20'
   });
 
@@ -76,10 +78,10 @@ export default function Navbar({ onToggleSidebar }) {
   useEffect(() => {
     if (user) {
       setProfileForm({
-        name: user.name || '',
-        branch: user.branch || 'Computer Science & Engineering',
-        semester: user.semester || '5th Semester',
-        targetExam: user.targetExam || 'End-Semester University Finals',
+        name: user.name || 'Student',
+        branch: user.branch || user.grade || 'Science Stream / Competitive',
+        semester: user.semester || user.grade || 'Senior Tier',
+        targetExam: user.targetExam || 'Competitive Exam',
         targetDate: user.targetDate || '2026-11-20'
       });
       if (user.targetDate) setTargetDate(user.targetDate);
@@ -167,7 +169,7 @@ export default function Navbar({ onToggleSidebar }) {
               <div className="absolute left-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 animate-scale-in">
                 <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    Switch University Curriculum
+                    Switch Active Syllabus / Subject
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold">
                     {syllabusList.length} Available
@@ -253,45 +255,50 @@ export default function Navbar({ onToggleSidebar }) {
 
         {/* Right: Persona Switcher, Readiness Badge, Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Student Persona Switcher Dropdown */}
+          {/* Student Profile Switcher Dropdown */}
           <div className="relative" ref={studentMenuRef}>
             <button
               onClick={() => setShowStudentMenu(!showStudentMenu)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100/80 text-slate-800 border border-slate-200 hover:bg-slate-200/70 transition shadow-xs"
-              title="Switch or Edit Student Persona"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100/80 text-slate-800 border border-slate-200 hover:bg-slate-200/70 transition shadow-xs cursor-pointer"
+              title="Switch Active Student Profile"
             >
               <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                {(user?.name || 'Rahul').charAt(0)}
+                {(user?.name || 'S').charAt(0)}
               </div>
-              <span className="max-w-[100px] sm:max-w-[130px] truncate">{user?.name || 'Rahul Kumar'}</span>
+              <span className="max-w-[100px] sm:max-w-[130px] truncate">{user?.name || 'Student'}</span>
               <ChevronDown className="w-3 h-3 text-slate-500 ml-0.5" />
             </button>
 
             {/* Student Dropdown Menu */}
             {showStudentMenu && (
-              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2 z-50 animate-scale-in">
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-scale-in">
                 <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    Switch Student Persona
+                    Switch Student Profile
                   </span>
                   <button
                     onClick={() => {
                       setShowStudentMenu(false);
                       setShowProfileModal(true);
                     }}
-                    className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1"
+                    className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <Edit3 className="w-3 h-3" /> Edit
                   </button>
                 </div>
 
-                <div className="py-1">
+                <div className="py-1 max-h-72 overflow-y-auto">
                   {(studentsList.length > 0
                     ? studentsList
                     : [
-                        { id: 'std_rahul_001', name: 'Rahul Kumar', branch: 'Computer Science (5th Sem)', readinessScore: 84 },
-                        { id: 'std_ananya_002', name: 'Ananya Sharma', branch: 'AI & Data Science (6th Sem)', readinessScore: 91 },
-                        { id: 'std_devansh_003', name: 'Devansh Patel', branch: 'Information Technology (4th Sem)', readinessScore: 68 }
+                        { id: 'std_aarav_jee', name: 'Aarav Singhania', branch: 'IIT-JEE (Mains & Adv)', targetExam: 'IIT-JEE 2027', readinessScore: 88 },
+                        { id: 'std_diya_neet', name: 'Diya Sengupta', branch: 'NEET-UG Medical', targetExam: 'NEET-UG 2026', readinessScore: 91 },
+                        { id: 'std_sneha_cbse', name: 'Sneha Rao', branch: 'CBSE Class 12 (PCM)', targetExam: 'CBSE Class 12 Board', readinessScore: 92 },
+                        { id: 'std_manish_hbse', name: 'Manish Malik', branch: 'HBSE Class 10 Board', targetExam: 'Class 10 State Board', readinessScore: 86 },
+                        { id: 'std_ananya_upsc', name: 'Ananya Deshmukh', branch: 'UPSC Civil Services', targetExam: 'UPSC CSE (IAS/IPS)', readinessScore: 87 },
+                        { id: 'std_rohan_gate', name: 'Rohan Verma', branch: 'GATE CS Engineering', targetExam: 'GATE CS 2026', readinessScore: 85 },
+                        { id: 'std_kabir_class5', name: 'Kabir Mehta', branch: 'Primary School (Class 5)', targetExam: 'Class 5 Annuals', readinessScore: 92 },
+                        { id: 'std_vikram_ssc', name: 'Vikram Rathore', branch: 'SSC CGL / Govt', targetExam: 'SSC CGL 2026', readinessScore: 81 }
                       ]
                   ).map((std) => {
                     const isSelected = (user?.id === std.id) || (user?.name === std.name);
@@ -299,7 +306,7 @@ export default function Navbar({ onToggleSidebar }) {
                       <button
                         key={std.id}
                         onClick={() => handleSelectStudent(std)}
-                        className={`w-full text-left px-3.5 py-2 flex items-center justify-between text-xs transition ${
+                        className={`w-full text-left px-3.5 py-2 flex items-center justify-between text-xs transition cursor-pointer ${
                           isSelected
                             ? 'bg-blue-50 text-blue-900 font-bold border-l-4 border-blue-600'
                             : 'text-slate-700 hover:bg-slate-50'
@@ -308,11 +315,11 @@ export default function Navbar({ onToggleSidebar }) {
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-900 truncate">{std.name}</p>
                           <p className="text-[10px] text-slate-400 truncate">
-                            {std.branch} • {std.semester || '5th Sem'}
+                            {std.branch || std.college} • {std.targetExam || 'Exam'}
                           </p>
                         </div>
                         <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 ml-2">
-                          {std.readinessScore || 80}%
+                          {std.readinessScore == null ? '—' : `${std.readinessScore}%`}
                         </span>
                       </button>
                     );
@@ -325,21 +332,33 @@ export default function Navbar({ onToggleSidebar }) {
                       setShowStudentMenu(false);
                       setShowProfileModal(true);
                     }}
-                    className="w-full py-1.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center justify-center gap-1.5"
+                    className="w-full py-1.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
-                    Customize / Create Persona
+                    Edit Profile Details
                   </button>
                 </div>
               </div>
             )}
           </div>
 
+          {/* Top Quick Link: Parent/Teacher Portal */}
+          <Link
+            to="/parent-teacher"
+            title="Parent & Teacher Oversight Dashboard"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition border border-blue-200/60"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Parent/Teacher</span>
+          </Link>
+
           {/* Readiness Meter Badge */}
           <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1 rounded-xl bg-slate-900 text-white shadow-sm shrink-0">
             <div className="text-right">
               <p className="text-[9px] text-slate-400 font-medium uppercase tracking-wider">Readiness</p>
-              <p className="text-xs font-black text-emerald-400">{user?.readinessScore || 84}%</p>
+              <p className="text-xs font-black text-emerald-400">
+                {user?.readinessScore == null ? 'Not assessed' : `${user.readinessScore}%`}
+              </p>
             </div>
             <div className="w-6 h-6 rounded-full bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-[10px] font-bold text-blue-300">
               GPS

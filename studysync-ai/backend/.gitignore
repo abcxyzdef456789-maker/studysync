@@ -1,0 +1,5 @@
+studysync_accounts.sqlite3
+studysync_accounts.sqlite3-shm
+studysync_accounts.sqlite3-wal
+__pycache__/
+*.py[cod]

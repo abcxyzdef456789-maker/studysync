@@ -1,91 +1,81 @@
 // frontend/src/pages/LoginPage.jsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Compass, Sparkles, Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Compass, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('rahul.kumar@studysync.ai');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login, resetToDemo } = useAuth();
+  const [error, setError] = useState('');
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     setLoading(true);
-    await login(email, password);
-    setLoading(false);
-    navigate('/dashboard');
-  };
-
-  const handleQuickDemo = () => {
-    resetToDemo();
-    navigate('/dashboard');
+    try {
+      await login(email, password);
+      navigate('/dashboard', { replace: true });
+    } catch (loginError) {
+      setError(loginError.message || 'We could not sign you in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-glow mb-4">
-          <Compass className="w-7 h-7" />
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-xs mb-3">
+          <Compass className="w-6 h-6 animate-pulse" />
         </div>
-        <h2 className="text-3xl font-heading font-black text-slate-900 tracking-tight">
-          Welcome to StudySync AI
+        <h2 className="text-2xl md:text-3xl font-heading font-black text-slate-900 tracking-tight">
+          Sign In to StudySync AI
         </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Sign in to access your personal Academic GPS
+        <p className="mt-1 text-xs md:text-sm text-slate-600">
+          Personalized Academic GPS for School Boards & Competitive Exams
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="bg-white py-8 px-6 shadow-xl rounded-2xl sm:px-10 border border-slate-200/80">
-          {/* Quick Demo Access Callout */}
-          <div className="mb-6 p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-xs text-blue-900 flex items-start gap-3">
-            <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">Hackathon Evaluator / Demo:</span> Pre-loaded with demo profile for{' '}
-              <span className="font-bold underline">Rahul Kumar</span> (5th Sem CS).
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="mt-2 block w-full text-center py-1.5 px-3 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700 transition"
-              >
-                Instant 1-Click Demo Login →
-              </button>
-            </div>
-          </div>
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-white py-6 px-5 sm:px-8 shadow-xs rounded-2xl border border-slate-200 space-y-5">
+          {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{error}</div>}
 
-          <form className="space-y-5" onSubmit={handleSubmit}>
+          <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                Student Email Address
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                Student Email
               </label>
-              <div className="mt-1.5 relative">
-                <Mail className="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
-                  placeholder="rahul.kumar@studysync.ai"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  placeholder="student@example.com"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                 Password
               </label>
-              <div className="mt-1.5 relative">
-                <Lock className="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
                   placeholder="••••••••"
                 />
               </div>
@@ -94,16 +84,16 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-glow text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition"
+              className="w-full py-2.5 px-4 rounded-xl shadow-xs text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer flex items-center justify-center gap-1.5"
             >
-              {loading ? 'Authenticating...' : 'Sign In to Academic GPS'}
+              {loading ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
 
-          <div className="mt-6 text-center text-xs text-slate-500">
-            Don't have an account yet?{' '}
+          <div className="text-center text-xs text-slate-500 pt-1">
+            Don't have an account?{' '}
             <Link to="/register" className="font-bold text-blue-600 hover:underline">
-              Register here
+              Create student account
             </Link>
           </div>
         </div>

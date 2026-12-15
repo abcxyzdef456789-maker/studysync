@@ -1,8 +1,10 @@
 # backend/routes/syllabus.py
 import io
 import re
+import uuid
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
 from typing import Optional
+from account_store import accounts
 from database import store
 from services.gemini_service import (
     extract_syllabus_with_ai,
@@ -71,12 +73,6 @@ def import_course_from_dataset(course_id: str):
     roadmap = generate_dynamic_roadmap(course["subjectName"], course.get("topics", []))
     store.roadmaps[syl_id] = roadmap
 
-    # Quiz bank seeding
-    for t in course.get("topics", []):
-        t_name = t.get("name")
-        if t_name and t_name not in store.quiz_bank:
-            store.quiz_bank[t_name] = generate_ai_quiz(t_name, "Medium", 5)
-
     return {
         "message": f"Successfully imported '{course['subjectName']}' from syllabus dataset into your Academic GPS!",
         "syllabus": course,
@@ -98,13 +94,6 @@ def load_dataset_demo_suite():
     # Set the first demo course (e.g. Programming for Problem Solving) as active
     if imported_ids:
         store.set_active_syllabus(imported_ids[0])
-        # Seed quizzes for active course topics
-        active_c = store.get_active_syllabus()
-        for t in active_c.get("topics", []):
-            t_name = t.get("name")
-            if t_name and t_name not in store.quiz_bank:
-                store.quiz_bank[t_name] = generate_ai_quiz(t_name, "Medium", 5)
-
     return {
         "message": f"Loaded {len(imported_ids)} university courses from syllabus dataset.pdf into your Academic GPS!",
         "activeId": store.active_syllabus_id,
@@ -118,13 +107,24 @@ def select_active_syllabus(syl_id: str):
     syl = store.set_active_syllabus(syl_id)
     if not syl:
         raise HTTPException(status_code=404, detail="Syllabus not found")
-    return {"message": "Active syllabus switched", "syllabus": syl}
+    student = store.get_active_student()
+    if student:
+        store.recalculate_student_metrics(student["id"])
+
+    return {
+        "message": "Active syllabus switched and aligned",
+        "syllabus": syl,
+        "activeStudent": student
+    }
 
 @router.delete("/delete/{syl_id}")
 def delete_syllabus_item(syl_id: str):
+    student = store.get_active_student()
     success = store.delete_syllabus(syl_id)
     if not success:
         raise HTTPException(status_code=404, detail="Syllabus not found or cannot delete default")
+    if student:
+        accounts.delete_syllabus(student["id"], syl_id)
     return {"message": "Syllabus deleted successfully", "activeId": store.active_syllabus_id}
 
 from pydantic import BaseModel
@@ -144,7 +144,11 @@ class CustomSyllabusRequest(BaseModel):
 
 @router.post("/custom")
 def add_custom_structured_syllabus(req: CustomSyllabusRequest):
-    syl_id = f"syl_{abs(hash(req.subjectName)) % 10000}"
+    student = store.get_active_student()
+    if not student:
+        raise HTTPException(status_code=401, detail="Sign in to save a custom syllabus")
+
+    syl_id = f"syl_{uuid.uuid4().hex}"
     topics_list = [t.dict() for t in req.topics]
     new_syl = {
         "id": syl_id,
@@ -153,16 +157,14 @@ def add_custom_structured_syllabus(req: CustomSyllabusRequest):
         "semester": req.semester or "5th Semester",
         "credits": req.credits or 4,
         "totalWeightage": req.totalWeightage or "100 Marks",
-        "topics": topics_list
+        "topics": topics_list,
+        "ownerId": student["id"]
     }
+    accounts.save_syllabus(student["id"], new_syl)
     store.syllabi[syl_id] = new_syl
     store.active_syllabus_id = syl_id
     dynamic_roadmap = generate_dynamic_roadmap(req.subjectName, topics_list)
     store.roadmaps[syl_id] = dynamic_roadmap
-    for t in topics_list:
-        t_name = t.get("name")
-        if t_name and t_name not in store.quiz_bank:
-            store.quiz_bank[t_name] = generate_ai_quiz(t_name, "Medium", 5)
     return {"message": "Custom syllabus configured and set as active GPS", "syllabus": new_syl, "activeId": syl_id}
 
 
@@ -170,8 +172,12 @@ def add_custom_structured_syllabus(req: CustomSyllabusRequest):
 async def extract_syllabus(
     file: Optional[UploadFile] = File(None),
     rawText: Optional[str] = Form(None),
-    subjectName: Optional[str] = Form("Database Management Systems (DBMS)")
+    subjectName: Optional[str] = Form(None)
 ):
+    student = store.get_active_student()
+    if not student:
+        raise HTTPException(status_code=401, detail="Sign in to save an uploaded syllabus")
+
     content = ""
     detected_name = subjectName or ""
 
@@ -181,11 +187,13 @@ async def extract_syllabus(
         filename_lower = file.filename.lower() if file.filename else ""
         
         # If user did not provide a specific subject name, derive from filename
-        if not detected_name or "DBMS" in detected_name or detected_name.strip() == "":
+        if not detected_name or detected_name.strip() == "":
             clean_fname = re.sub(r'[\-_]', ' ', file.filename.rsplit('.', 1)[0])
             clean_fname = re.sub(r'(?i)syllabus|curriculum|outline', '', clean_fname).strip()
             if len(clean_fname) > 2:
                 detected_name = clean_fname.title()
+            else:
+                detected_name = "Uploaded Curriculum"
 
         if filename_lower.endswith(".pdf") and pypdf is not None:
             try:
@@ -219,30 +227,26 @@ async def extract_syllabus(
     final_subject_name = extracted.get("subjectName") or detected_name
     topics = extracted.get("topics", [])
 
-    syl_id = f"syl_{abs(hash(final_subject_name)) % 10000}"
+    syl_id = f"syl_{uuid.uuid4().hex}"
     new_syl = {
         "id": syl_id,
         "subjectName": final_subject_name,
         "code": f"SUB-{abs(hash(final_subject_name)) % 900 + 100}",
-        "semester": "5th Semester",
+        "semester": "Active Term",
         "credits": 4,
         "totalWeightage": "100 Marks",
-        "topics": topics
+        "topics": topics,
+        "ownerId": student["id"]
     }
 
     # Store new syllabus & set as active
+    accounts.save_syllabus(student["id"], new_syl)
     store.syllabi[syl_id] = new_syl
     store.active_syllabus_id = syl_id
 
     # Dynamically generate and store roadmap for this syllabus
     dynamic_roadmap = generate_dynamic_roadmap(final_subject_name, topics)
     store.roadmaps[syl_id] = dynamic_roadmap
-
-    # Seed quiz topics into quiz_bank so assessment page can test them immediately
-    for t in topics:
-        t_name = t.get("name")
-        if t_name and t_name not in store.quiz_bank:
-            store.quiz_bank[t_name] = generate_ai_quiz(t_name, "Medium", 5)
 
     return {
         "message": "Syllabus extracted successfully and set as active GPS curriculum",
@@ -258,6 +262,9 @@ def get_course_quiz(course_id: str, count: int = 5):
     course = get_dataset_course_details(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
+    course_topics = course.get("topics", [])
+    if not course_topics:
+        raise HTTPException(status_code=404, detail="This course has no chapters available for quizzes")
     # Gather existing quizzes from the store or generate on‑fly
     quiz = []
     for t in course.get("topics", []):
@@ -269,8 +276,27 @@ def get_course_quiz(course_id: str, count: int = 5):
     # If not enough quizzes, generate new ones dynamically
     while len(quiz) < count:
         import random
-        unit = random.choice(course.get("topics", []))
-        q = generate_ai_quiz(unit["name"], "Medium", 5)
+        unit = random.choice(course_topics)
+        try:
+            related_concepts = [
+                concept
+                for other_unit in course_topics
+                if other_unit.get("name") != unit.get("name")
+                for concept in [
+                    other_unit.get("name", ""),
+                    *other_unit.get("subtopics", []),
+                ]
+            ]
+            q = generate_ai_quiz(
+                unit["name"],
+                "Medium",
+                5,
+                subject=unit.get("subject") or course["subjectName"],
+                subtopics=unit.get("subtopics", []),
+                related_concepts=related_concepts,
+                exam_name=course["subjectName"],
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         quiz.append(q)
     return {"courseId": course_id, "quiz": quiz[:count]}
-

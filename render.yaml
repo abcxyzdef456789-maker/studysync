@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: studysync-api
+    runtime: python
+    plan: starter
+    rootDir: studysync-ai/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    disk:
+      name: studysync-accounts
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: STUDYSYNC_AUTH_DB_PATH
+        value: /var/data/studysync_accounts.sqlite3
+      - key: CORS_ORIGINS
+        value: https://abcxyzdef456789-maker.github.io,http://localhost:5173,http://127.0.0.1:5173
+      - key: MONGODB_URI
+        sync: false

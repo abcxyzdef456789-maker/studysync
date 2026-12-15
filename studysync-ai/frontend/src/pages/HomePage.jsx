@@ -1,213 +1,651 @@
-// frontend/src/pages/HomePage.jsx
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Compass,
+  ArrowDownRight,
   ArrowRight,
-  Sparkles,
-  ShieldAlert,
+  Award,
+  BookOpen,
   BrainCircuit,
+  Check,
   CheckCircle2,
+  Compass,
+  Flame,
+  GraduationCap,
+  Lightbulb,
+  MessageCircle,
+  Moon,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Sun,
+  Target,
   TrendingUp,
-  MapPin,
-  ChevronRight,
-  Database,
-  BarChart2,
-  Zap
+  Upload,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
+import '../App.css';
 
-export default function HomePage() {
-  const navigate = useNavigate();
-  const { resetToDemo } = useAuth();
+const examCategories = [
+  { name: 'JEE', detail: 'Engineering entrance', color: 'lavender' },
+  { name: 'NEET', detail: 'Medical entrance', color: 'mint' },
+  { name: 'CBSE', detail: 'Classes 6–12', color: 'blue' },
+  { name: 'ICSE', detail: 'School boards', color: 'peach' },
+  { name: 'SSC', detail: 'Government exams', color: 'pink' },
+  { name: 'UPSC', detail: 'Civil services', color: 'sand' },
+  { name: 'GATE', detail: 'Graduate aptitude', color: 'blue' },
+  { name: 'CUET', detail: 'University entrance', color: 'mint' },
+  { name: 'CAT', detail: 'Management entrance', color: 'lavender' },
+];
 
-  const handleExploreDemo = () => {
-    resetToDemo();
-    navigate('/dashboard');
-  };
+const features = [
+  {
+    icon: Target,
+    title: 'AI study planner',
+    description: 'A practical daily plan shaped around your syllabus, schedule, and goals.',
+    color: 'lavender',
+  },
+  {
+    icon: BrainCircuit,
+    title: 'Weakness detection',
+    description: 'Spot the concepts holding you back and focus your effort where it matters.',
+    color: 'blue',
+  },
+  {
+    icon: TrendingUp,
+    title: 'Rank predictor',
+    description: 'Explore a progress-based estimate of your exam readiness as you practice.',
+    color: 'mint',
+  },
+  {
+    icon: RefreshCw,
+    title: 'Smart revision engine',
+    description: 'Bring important concepts back at the right time, before they fade.',
+    color: 'peach',
+  },
+  {
+    icon: BookOpen,
+    title: 'Mock test generator',
+    description: 'Practice with focused question sets built around the topics you need next.',
+    color: 'pink',
+  },
+  {
+    icon: MessageCircle,
+    title: 'AI mentor chat',
+    description: 'Ask a question, get an explanation, and keep moving without losing your flow.',
+    color: 'sand',
+  },
+];
 
+const steps = [
+  {
+    number: '01',
+    icon: Upload,
+    title: 'Bring your syllabus',
+    description: 'Upload a syllabus or choose an exam pathway to set your destination.',
+  },
+  {
+    number: '02',
+    icon: CheckCircle2,
+    title: 'Find your starting point',
+    description: 'A short diagnostic helps map what already clicks and what needs attention.',
+  },
+  {
+    number: '03',
+    icon: Compass,
+    title: 'Get your AI roadmap',
+    description: 'See the next topics, recommended practice, and a manageable plan for today.',
+  },
+  {
+    number: '04',
+    icon: TrendingUp,
+    title: 'Track your progress',
+    description: 'See your readiness take shape and revisit your rank estimate as you improve.',
+  },
+];
+
+const subjectProgress = {
+  Physics: { score: 72, color: 'violet', next: 'Electrostatics' },
+  Chemistry: { score: 84, color: 'mint', next: 'Chemical kinetics' },
+  Mathematics: { score: 61, color: 'blue', next: 'Integration' },
+};
+
+const faqs = [
+  {
+    question: 'What does StudySync AI do?',
+    answer:
+      'StudySync turns your syllabus and practice into a clear study roadmap. It helps you understand what to study next, where to focus, and how your exam readiness is progressing.',
+  },
+  {
+    question: 'Which exams can I prepare for?',
+    answer:
+      'The landing page highlights JEE, NEET, CBSE, ICSE, SSC, UPSC, GATE, CUET, and CAT. Choose a pathway when you create your profile to see the options currently available in the app.',
+  },
+  {
+    question: 'Is the rank prediction a guarantee?',
+    answer:
+      'No. A prediction is an estimate based on available practice and progress signals, not a promise of an exam result. Treat it as one planning input alongside your mock tests and preparation.',
+  },
+  {
+    question: 'Can I try it for free?',
+    answer:
+      'Yes. Start with a free account and explore your study profile. Any paid plan shown on this page is an illustrative preview and should be confirmed before purchase.',
+  },
+];
+
+const planOptions = [
+  {
+    name: 'Free',
+    price: '₹0',
+    cadence: 'to get started',
+    description: 'A clear first step for your next study session.',
+    features: ['One study profile', 'Starter study roadmap', 'Progress overview'],
+    action: 'Start for free',
+  },
+  {
+    name: 'Pro',
+    price: '₹499',
+    cadence: 'per month · sample',
+    description: 'More ways to make every study session count.',
+    features: ['Everything in Free', 'Topic-level insights', 'Smart revision suggestions', 'Practice recommendations'],
+    action: 'Explore Pro',
+    featured: true,
+  },
+  {
+    name: 'Premium',
+    price: '₹999',
+    cadence: 'per month · sample',
+    description: 'A more guided experience for ambitious goals.',
+    features: ['Everything in Pro', 'Expanded AI mentor access', 'Detailed readiness insights', 'Priority support'],
+    action: 'Explore Premium',
+  },
+];
+
+const currentYear = new Date().getFullYear();
+
+function SectionHeading({ eyebrow, title, description, centered = true }) {
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] overflow-hidden selection:bg-blue-600 selection:text-white">
-      {/* Top Header */}
-      <header className="border-b border-slate-200/80 bg-white/70 backdrop-blur-md sticky top-0 z-50 px-6 lg:px-12 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-glow">
-            <Compass className="w-6 h-6 animate-pulse" />
-          </div>
-          <div>
-            <span className="font-heading font-black text-xl tracking-tight text-slate-900">StudySync AI</span>
-            <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Academic GPS</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <Link to="/login" className="text-sm font-semibold text-slate-600 hover:text-blue-600 transition">
-            Sign In
-          </Link>
-          <button
-            onClick={handleExploreDemo}
-            className="px-4 py-2 text-sm font-bold bg-blue-600 text-white rounded-xl shadow-glow hover:bg-blue-700 transition flex items-center gap-2"
-          >
-            Explore Demo <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="relative px-6 lg:px-12 pt-16 pb-20 max-w-7xl mx-auto text-center">
-        {/* Decorative background glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-gradient-to-tr from-blue-400/20 via-indigo-300/20 to-amber-300/20 blur-3xl rounded-full -z-10 pointer-events-none" />
-
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-bold uppercase tracking-wider mb-8 shadow-sm">
-          <Sparkles className="w-4 h-4 text-blue-600" />
-          Next-Generation AI Personalized Navigation For University Students
-        </div>
-
-        <h1 className="text-4xl md:text-6xl lg:text-7xl font-heading font-black tracking-tight text-slate-900 max-w-4xl mx-auto leading-tight">
-          StudySync AI <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-800">
-            Your Academic GPS
-          </span>
-        </h1>
-
-        <div className="mt-6 text-lg md:text-xl text-slate-600 max-w-2xl mx-auto font-medium space-y-1">
-          <p className="text-slate-900 font-semibold text-xl">Know what to study.</p>
-          <p className="text-amber-600 font-semibold text-xl">Know your weak areas.</p>
-          <p className="text-emerald-600 font-semibold text-xl">Know when you're exam-ready.</p>
-        </div>
-
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-          <Link
-            to="/register"
-            className="px-8 py-3.5 rounded-xl bg-blue-600 text-white font-bold text-base shadow-glow hover:bg-blue-700 transition flex items-center gap-2 group"
-          >
-            Get Started
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-          </Link>
-          <button
-            onClick={handleExploreDemo}
-            className="px-8 py-3.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-base shadow-sm hover:bg-slate-50 hover:border-slate-400 transition flex items-center gap-2"
-          >
-            <Zap className="w-4 h-4 text-amber-500" />
-            Explore Demo (Rahul Kumar)
-          </button>
-        </div>
-
-        {/* Animated Roadmap GPS Illustration Banner */}
-        <div className="mt-16 p-8 rounded-3xl glass-card border border-blue-200/60 shadow-xl max-w-4xl mx-auto relative overflow-hidden">
-          <div className="text-xs uppercase tracking-widest font-black text-slate-400 mb-6">
-            Autonomous Academic Navigation Engine
-          </div>
-
-          {/* Path Flow */}
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative">
-            {/* Step 1 */}
-            <div className="flex flex-col items-center text-center p-4 rounded-2xl bg-white border border-slate-200/90 shadow-sm w-full md:w-56 hover:border-blue-400 transition">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center mb-3">
-                <span className="font-black text-lg">1</span>
-              </div>
-              <h3 className="font-bold text-slate-900">Student Enters</h3>
-              <p className="text-xs text-slate-500 mt-1">Uploads syllabus PDF or curriculum topics</p>
-            </div>
-
-            {/* Connecting Route Arrow */}
-            <div className="flex items-center text-blue-500 font-bold text-xs uppercase tracking-wider">
-              <div className="h-0.5 w-12 md:w-20 bg-gradient-to-r from-blue-300 to-indigo-500 hidden md:block" />
-              <ChevronRight className="w-6 h-6 animate-pulse" />
-            </div>
-
-            {/* Step 2 */}
-            <div className="flex flex-col items-center text-center p-4 rounded-2xl bg-gradient-to-b from-blue-50 to-indigo-50/50 border border-blue-300/80 shadow-md w-full md:w-64 relative">
-              <span className="absolute -top-3 px-3 py-0.5 bg-amber-500 text-white font-bold text-[10px] rounded-full uppercase tracking-wider shadow">
-                AI Telemetry Active
-              </span>
-              <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mb-3 shadow-glow">
-                <BrainCircuit className="w-6 h-6" />
-              </div>
-              <h3 className="font-bold text-slate-900">Adaptive GPS Learning</h3>
-              <p className="text-xs text-slate-600 mt-1">Isolates weak topics (Transactions & 3NF) with targeted drills</p>
-            </div>
-
-            {/* Connecting Route Arrow */}
-            <div className="flex items-center text-emerald-500 font-bold text-xs uppercase tracking-wider">
-              <div className="h-0.5 w-12 md:w-20 bg-gradient-to-r from-indigo-500 to-emerald-400 hidden md:block" />
-              <ChevronRight className="w-6 h-6 animate-pulse" />
-            </div>
-
-            {/* Step 3 */}
-            <div className="flex flex-col items-center text-center p-4 rounded-2xl bg-white border border-emerald-300/90 shadow-sm w-full md:w-56 hover:border-emerald-500 transition">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mb-3">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <h3 className="font-bold text-slate-900">Exam-Ready Success</h3>
-              <p className="text-xs text-slate-500 mt-1">84% Readiness & 92% Pass Probability achieved</p>
-            </div>
-          </div>
-
-          <div className="mt-8 pt-6 border-t border-slate-200/60 flex flex-wrap items-center justify-around gap-4 text-xs font-semibold text-slate-600">
-            <span className="flex items-center gap-1.5 text-blue-700">
-              <MapPin className="w-4 h-4 text-blue-600" /> Dynamic Turn-by-Turn Waypoints
-            </span>
-            <span className="flex items-center gap-1.5 text-amber-700">
-              <Zap className="w-4 h-4 text-amber-500" /> Real-time Weakness Rerouting
-            </span>
-            <span className="flex items-center gap-1.5 text-emerald-700">
-              <TrendingUp className="w-4 h-4 text-emerald-600" /> 100% University Exam Alignment
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature Grid Section */}
-      <section className="px-6 lg:px-12 py-16 bg-white border-t border-slate-200/80">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <h2 className="text-3xl font-heading font-black text-slate-900">
-              Engineered For Academic Excellence
-            </h2>
-            <p className="text-slate-600 mt-2">
-              Replacing generic flashcards with predictive learning telemetry.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:shadow-lg transition">
-              <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-4">
-                <Database className="w-6 h-6" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Smart Syllabus Extraction</h3>
-              <p className="text-sm text-slate-600">
-                Upload your course PDF or outline. Gemini AI extracts topics, subtopics, and credit weightages in seconds.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:shadow-lg transition">
-              <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mb-4">
-                <BrainCircuit className="w-6 h-6" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Learning DNA Profiling</h3>
-              <p className="text-sm text-slate-600">
-                Quantifies your learning speed, attention endurance, and retention score to tailor questions to your cognitive profile.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 hover:shadow-lg transition">
-              <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4">
-                <BarChart2 className="w-6 h-6" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Predictive Exam Telemetry</h3>
-              <p className="text-sm text-slate-600">
-                Know with mathematical confidence what grade you will receive before you walk into the exam hall.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="px-6 lg:px-12 py-8 bg-[#0F172A] text-slate-400 text-xs text-center border-t border-slate-800">
-        <p>© 2026 StudySync AI — Academic GPS. Built for high-impact student performance.</p>
-      </footer>
+    <div className={`section-heading${centered ? ' section-heading-centered' : ''}`}>
+      <span className="eyebrow">{eyebrow}</span>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
     </div>
   );
 }
+
+function DashboardPreview() {
+  const [activeSubject, setActiveSubject] = useState('Physics');
+  const subject = subjectProgress[activeSubject];
+
+  return (
+    <div className="preview-stage" id="preview" aria-label="Interactive StudySync dashboard preview">
+      <motion.div
+        className="preview-orbit preview-orbit-one"
+        aria-hidden="true"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 48, repeat: Infinity, ease: 'linear' }}
+      />
+      <motion.div
+        className="preview-orbit preview-orbit-two"
+        aria-hidden="true"
+        animate={{ rotate: -360 }}
+        transition={{ duration: 60, repeat: Infinity, ease: 'linear' }}
+      />
+
+      <motion.aside
+        className="floating-note floating-note-top"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.6, duration: 0.45 }}
+      >
+        <span className="note-icon note-icon-green"><Check size={15} /></span>
+        <span><strong>One step at a time</strong><small>Your roadmap is ready</small></span>
+      </motion.aside>
+
+      <motion.aside
+        className="floating-note floating-note-bottom"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.8, duration: 0.45 }}
+      >
+        <span className="note-icon note-icon-peach"><Flame size={15} /></span>
+        <span><strong>7-day streak</strong><small>Keep the momentum</small></span>
+      </motion.aside>
+
+      <motion.div
+        className="dashboard-window"
+        initial={{ opacity: 0, y: 24, rotate: 1.2 }}
+        animate={{ opacity: 1, y: 0, rotate: 0 }}
+        transition={{ duration: 0.75, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <div className="dashboard-topbar">
+          <div className="window-dots" aria-hidden="true"><i /><i /><i /></div>
+          <span>YOUR STUDY SPACE</span>
+          <span className="live-pill"><i /> LIVE PREVIEW</span>
+        </div>
+        <div className="dashboard-content">
+          <div className="dashboard-welcome">
+            <div>
+              <span className="dashboard-kicker">MONDAY, MAY 12</span>
+              <h3>Your next step, <span>figured out.</span></h3>
+              <p>A little progress today goes a long way.</p>
+            </div>
+            <div className="avatar-stack" aria-label="Sample learner profile"><span>S</span></div>
+          </div>
+
+          <div className="dashboard-summary-grid">
+            <article className="summary-card summary-card-purple">
+              <span className="summary-icon"><Target size={15} /></span>
+              <span className="summary-label">Readiness</span>
+              <strong>On your way</strong>
+              <small>Based on your practice</small>
+            </article>
+            <article className="summary-card summary-card-blue">
+              <span className="summary-icon"><Award size={15} /></span>
+              <span className="summary-label">Rank estimate</span>
+              <strong>In progress</strong>
+              <small>Sample estimate</small>
+            </article>
+            <article className="summary-card summary-card-green">
+              <span className="summary-icon"><Flame size={15} /></span>
+              <span className="summary-label">Study streak</span>
+              <strong>7 days</strong>
+              <small>One day at a time</small>
+            </article>
+          </div>
+
+          <div className="dashboard-lower-grid">
+            <article className="chart-card">
+              <div className="preview-card-heading">
+                <div><h4>Progress over time</h4><p>A sample view of your practice</p></div>
+                <span className="chart-trend"><TrendingUp size={13} /> Trending up</span>
+              </div>
+              <div className="chart-tabs" role="group" aria-label="Choose a subject to preview">
+                {Object.keys(subjectProgress).map((name) => (
+                  <button
+                    className={activeSubject === name ? 'chart-tab chart-tab-active' : 'chart-tab'}
+                    key={name}
+                    onClick={() => setActiveSubject(name)}
+                    aria-pressed={activeSubject === name}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <svg className="progress-chart" viewBox="0 0 360 128" role="img" aria-label={`${activeSubject} sample progress chart`}>
+                <defs>
+                  <linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#9370f5" stopOpacity=".22" />
+                    <stop offset="100%" stopColor="#9370f5" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M24 99H348M24 68H348M24 37H348" className="chart-gridline" />
+                <path d="M24 102 C52 92 59 82 82 86 S119 70 139 77 S176 52 201 62 S238 43 257 51 S296 25 322 34 S339 22 348 18 L348 117 L24 117 Z" fill="url(#chartFill)" />
+                <path d="M24 102 C52 92 59 82 82 86 S119 70 139 77 S176 52 201 62 S238 43 257 51 S296 25 322 34 S339 22 348 18" className="chart-line" />
+                <circle cx="348" cy="18" r="4.5" className="chart-dot" />
+                <text x="23" y="126">WEEK 1</text><text x="126" y="126">WEEK 2</text><text x="235" y="126">WEEK 3</text>
+              </svg>
+            </article>
+
+            <article className="focus-card">
+              <div className="preview-card-heading">
+                <div><h4>Next best focus</h4><p>One topic to move forward</p></div>
+                <span className="focus-sparkle"><Sparkles size={14} /></span>
+              </div>
+              <div className="focus-topic">
+                <span className={`topic-mark topic-mark-${subject.color}`}><Lightbulb size={17} /></span>
+                <div><strong>{subject.next}</strong><small>{activeSubject} · Recommended next</small></div>
+              </div>
+              <div className="focus-progress-label"><span>Topic confidence</span><strong>{subject.score}%</strong></div>
+              <div className="focus-progress"><span className={`focus-progress-fill focus-fill-${subject.color}`} style={{ width: `${subject.score}%` }} /></div>
+              <Link to="/assessment" className="focus-cta">View your roadmap <ArrowRight size={14} /></Link>
+            </article>
+          </div>
+          <div className="dashboard-footer-note"><Sparkles size={13} /> A personalized plan, one good decision at a time.</div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function HomePage() {
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('studysync-theme') === 'dark');
+  const reduceMotion = useReducedMotion();
+  const [annualBilling, setAnnualBilling] = useState(false);
+
+  const toggleTheme = () => {
+    setDarkMode((current) => {
+      const next = !current;
+      localStorage.setItem('studysync-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={`landing-page${darkMode ? ' landing-page-dark' : ''}`}>
+        <header className="landing-header">
+          <a className="brand-lockup" href="#top" aria-label="StudySync AI home">
+            <span className="brand-mark"><Compass size={21} strokeWidth={2.2} /></span>
+            <span className="brand-wordmark">studysync<span>ai</span></span>
+          </a>
+          <nav className="main-nav" aria-label="Main navigation">
+            <a href="#how-it-works">How it works</a>
+            <a href="#features">Features</a>
+            <a href="#exams">Exams</a>
+            <a href="#pricing">Pricing</a>
+          </nav>
+          <div className="header-actions">
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${darkMode ? 'light' : 'dark'} mode`}
+              title={`Switch to ${darkMode ? 'light' : 'dark'} mode`}
+            >
+              {darkMode ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <Link to="/login" className="header-signin">Sign in</Link>
+            <Link to="/register" className="button button-primary header-cta">Get started <ArrowRight size={15} /></Link>
+          </div>
+        </header>
+
+        <main id="top">
+          <section className="hero-section">
+            <div className="hero-glow hero-glow-one" aria-hidden="true" />
+            <div className="hero-glow hero-glow-two" aria-hidden="true" />
+            <div className="hero-layout">
+              <motion.div
+                className="hero-copy"
+                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.65 }}
+              >
+                <span className="hero-badge"><span className="badge-spark"><Sparkles size={13} /></span> YOUR PERSONAL AI STUDY COMPANION</span>
+                <h1>Your Academic GPS <span>Powered by AI</span></h1>
+                <p className="hero-description">
+                  Get personalized study roadmaps, identify weak topics, predict exam ranks, and know exactly what to study next.
+                </p>
+                <div className="hero-actions">
+                  <Link to="/register" className="button button-primary button-large">Start Free Assessment <ArrowRight size={17} /></Link>
+                  <a href="#preview" className="button button-secondary button-large"><span className="play-icon"><Play size={12} fill="currentColor" /></span> Watch demo</a>
+                </div>
+                <div className="hero-reassurance"><ShieldCheck size={15} /> Free to start <span /> No credit card needed <span /> Your pace, your plan</div>
+                <div className="hero-social-proof">
+                  <div className="avatar-row" aria-hidden="true"><span>R</span><span>A</span><span>M</span><span>S</span></div>
+                  <div><div className="star-row" aria-label="Sample five-star rating"><Star /><Star /><Star /><Star /><Star /><small>5.0</small></div><p>Made for learners with big goals</p></div>
+                </div>
+              </motion.div>
+              <DashboardPreview />
+            </div>
+            <a href="#trust" className="scroll-cue">A clearer way to prepare <ArrowDownRight size={15} /></a>
+          </section>
+
+          <section className="trust-section section-shell" id="trust">
+            <div className="trust-intro">
+              <span className="eyebrow">FOCUS ON WHAT MOVES YOU FORWARD</span>
+              <p>No inflated numbers. Just a smarter way to see your study journey.</p>
+            </div>
+            <div className="trust-metrics">
+              <div className="trust-metric"><strong>Every learner</strong><span>Students enrolled</span><small>Your journey starts here</small></div>
+              <div className="trust-metric"><strong>Every answer</strong><span>Questions analyzed</span><small>Progress, one practice at a time</small></div>
+              <div className="trust-metric"><strong>9 pathways</strong><span>Exams supported</span><small>Across school and entrance prep</small></div>
+              <div className="trust-metric"><strong>Progress-led</strong><span>Prediction accuracy</span><small>Estimates, never guarantees</small></div>
+            </div>
+          </section>
+
+          <section className="how-section section-shell" id="how-it-works">
+            <SectionHeading
+              eyebrow="A PLAN THAT MOVES WITH YOU"
+              title="From “where do I start?” to “I’ve got this.”"
+              description="A simple loop that turns a big syllabus into your next small win."
+            />
+            <div className="steps-grid">
+              {steps.map(({ number, icon: Icon, title, description }, index) => (
+                <motion.article
+                  className="step-card"
+                  key={number}
+                  initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.3 }}
+                  transition={{ duration: 0.4, delay: index * 0.08 }}
+                >
+                  <div className="step-topline"><span>{number}</span><Icon size={20} /></div>
+                  {index < steps.length - 1 && <div className="step-connector" aria-hidden="true" />}
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          <section className="features-section section-shell" id="features">
+            <div className="features-heading-row">
+              <SectionHeading
+                centered={false}
+                eyebrow="YOUR AI STUDY TOOLKIT"
+                title="A little less guesswork. A lot more growth."
+                description="Thoughtful tools that work together to make your preparation feel more personal."
+              />
+              <Link to="/register" className="text-link">Explore your study space <ArrowRight size={15} /></Link>
+            </div>
+            <div className="feature-grid">
+              {features.map(({ icon: Icon, title, description, color }, index) => (
+                <motion.article
+                  className="feature-card"
+                  key={title}
+                  initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.25 }}
+                  transition={{ duration: 0.4, delay: index * 0.06 }}
+                >
+                  <div className={`feature-icon feature-icon-${color}`}><Icon size={20} /></div>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                  <ArrowRight className="feature-arrow" size={16} aria-hidden="true" />
+                </motion.article>
+              ))}
+            </div>
+          </section>
+
+          <section className="dashboard-section section-shell">
+            <div className="dashboard-promo">
+              <div className="dashboard-promo-copy">
+                <span className="eyebrow">A DASHBOARD THAT MAKES SENSE</span>
+                <h2>See your progress.<br /><span>Find your next move.</span></h2>
+                <p>Keep your goals, recent practice, and next best focus in one calm, clear space.</p>
+                <ul className="dashboard-benefits">
+                  <li><Check size={15} /> Progress that’s easy to understand</li>
+                  <li><Check size={15} /> Gentle nudges for topics to revisit</li>
+                  <li><Check size={15} /> Study streaks to celebrate consistency</li>
+                  <li><Check size={15} /> Readiness estimates that evolve with you</li>
+                </ul>
+                <Link to="/register" className="button button-light">See your own roadmap <ArrowRight size={16} /></Link>
+              </div>
+              <div className="dashboard-promo-art">
+                <div className="promo-orb promo-orb-one" aria-hidden="true" />
+                <div className="promo-orb promo-orb-two" aria-hidden="true" />
+                <div className="promo-mini-card promo-alert-card">
+                  <span className="mini-alert-icon"><Lightbulb size={15} /></span>
+                  <div><strong>Time to revisit</strong><small>2 topics ready for review</small></div>
+                  <ArrowRight size={14} />
+                </div>
+                <div className="promo-mini-card promo-rank-card">
+                  <div className="rank-card-icon"><Award size={17} /></div>
+                  <div><small>YOUR READINESS</small><strong>Taking shape</strong><span>Every practice session counts</span></div>
+                  <TrendingUp className="rank-trend-icon" size={22} />
+                </div>
+                <div className="promo-week-card">
+                  <div className="week-heading"><strong>This week</strong><span>Sample activity</span></div>
+                  <div className="week-bars" aria-label="Sample study activity chart">
+                    {[38, 63, 48, 82, 57, 91, 70].map((height, index) => (
+                      <div className={`week-bar${index === 5 ? ' week-bar-active' : ''}`} key={index}><span style={{ height: `${height}%` }} /><small>{['M', 'T', 'W', 'T', 'F', 'S', 'S'][index]}</small></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="exams-section section-shell" id="exams">
+            <SectionHeading
+              eyebrow="WHEREVER YOU’RE HEADED"
+              title="One study companion. Your kind of exam."
+              description="Explore a pathway for the syllabus and goals that matter to you."
+            />
+            <div className="exam-grid">
+              {examCategories.map((exam) => (
+                <Link className="exam-card" to="/register" key={exam.name}>
+                  <span className={`exam-icon exam-icon-${exam.color}`}><GraduationCap size={19} /></span>
+                  <span><strong>{exam.name}</strong><small>{exam.detail}</small></span>
+                  <ArrowRight size={15} className="exam-arrow" />
+                </Link>
+              ))}
+            </div>
+            <div className="preset-launcher">
+              <div>
+                <span className="eyebrow">YOUR PATH, YOUR WAY</span>
+                <p>Not seeing your university or exam?</p>
+                <small className="custom-pathway-note">Enter any institution, degree, or assessment when you create your account.</small>
+              </div>
+              <Link to="/register" className="text-link">Create a custom study path <ArrowRight size={15} /></Link>
+            </div>
+          </section>
+
+          <section className="comparison-section section-shell">
+            <SectionHeading
+              eyebrow="A DIFFERENT KIND OF PREP"
+              title="Keep the guidance. Make it personal."
+              description="StudySync adds a responsive, data-informed layer to the effort you already put in."
+            />
+            <div className="comparison-card">
+              <div className="comparison-row comparison-header"><span>YOUR PREPARATION</span><span>TRADITIONAL APPROACH</span><span className="comparison-brand"><Compass size={14} /> STUDYSYNC AI</span></div>
+              {[
+                ['A fixed timetable for everyone', 'A study roadmap shaped around you'],
+                ['Find gaps after a test', 'Spot topics to revisit as you practice'],
+                ['Study alone between classes', 'Get on-demand AI study guidance'],
+                ['Progress feels hard to measure', 'See momentum and readiness together'],
+                ['One-size-fits-all revision', 'Practice aligned to your next step'],
+              ].map(([traditional, studysync]) => (
+                <div className="comparison-row" key={traditional}>
+                  <span><span className="comparison-cross">—</span>{traditional}</span>
+                  <span className="comparison-old"><span className="comparison-cross">—</span>Traditional coaching</span>
+                  <span className="comparison-new"><CheckCircle2 size={16} />{studysync}</span>
+                </div>
+              ))}
+              <div className="comparison-footnote"><Lightbulb size={14} /> StudySync is a study companion—not a replacement for teachers or coaching.</div>
+            </div>
+          </section>
+
+          <section className="testimonials-section section-shell">
+            <SectionHeading
+              eyebrow="A LITTLE ENCOURAGEMENT GOES A LONG WAY"
+              title="Small wins deserve to be celebrated."
+              description="Representative student moments—sample stories, not verified customer reviews."
+            />
+            <div className="testimonial-grid">
+              {[
+                { quote: 'I finally had one clear topic to focus on instead of a huge list I didn’t know how to start.', name: 'A curious learner', goal: 'Building a daily study habit', initials: 'CL' },
+                { quote: 'Seeing what I understood—and what I needed to revisit—made revision feel much less overwhelming.', name: 'A focused learner', goal: 'Preparing for entrance exams', initials: 'FL' },
+                { quote: 'The roadmap helped me turn my study goal into little steps I could actually fit into my week.', name: 'A steady learner', goal: 'Balancing study and school', initials: 'SL' },
+              ].map((story) => (
+                <article className="testimonial-card" key={story.initials}>
+                  <div className="testimonial-stars" aria-label="Illustrative five-star rating"><Star /><Star /><Star /><Star /><Star /></div>
+                  <blockquote>“{story.quote}”</blockquote>
+                  <div className="testimonial-person"><span>{story.initials}</span><div><strong>{story.name}</strong><small>{story.goal}</small></div><CheckCircle2 size={15} className="testimonial-check" /></div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="pricing-section section-shell" id="pricing">
+            <SectionHeading
+              eyebrow="A GOOD PLAN SHOULD FEEL WITHIN REACH"
+              title="Start free. Find your rhythm."
+              description="Choose the amount of guidance that works for you. Sample pricing below is for illustration."
+            />
+            <div className="billing-switch" role="group" aria-label="Billing period">
+              <button onClick={() => setAnnualBilling(false)} className={!annualBilling ? 'billing-option billing-option-active' : 'billing-option'} aria-pressed={!annualBilling}>Monthly</button>
+              <button onClick={() => setAnnualBilling(true)} className={annualBilling ? 'billing-option billing-option-active' : 'billing-option'} aria-pressed={annualBilling}>Yearly <span>Save 20%</span></button>
+            </div>
+            <div className="pricing-grid">
+              {planOptions.map((plan) => {
+                const displayedPrice = annualBilling && plan.name === 'Pro'
+                  ? '₹399'
+                  : annualBilling && plan.name === 'Premium'
+                    ? '₹799'
+                    : plan.price;
+                return (
+                <article className={`pricing-card${plan.featured ? ' pricing-card-featured' : ''}`} key={plan.name}>
+                  {plan.featured && <span className="popular-tag"><Sparkles size={12} /> MOST POPULAR</span>}
+                  <span className="plan-name">{plan.name}</span>
+                  <p className="plan-description">{plan.description}</p>
+                  <div className="plan-price"><strong>{displayedPrice}</strong><span>/{annualBilling && plan.name !== 'Free' ? 'month, billed yearly' : plan.cadence}</span></div>
+                  {plan.name !== 'Free' && <p className="pricing-preview-note">Illustrative preview pricing</p>}
+                  <Link to="/register" className={plan.featured ? 'button button-primary plan-button' : 'button button-secondary plan-button'}>{plan.action} <ArrowRight size={15} /></Link>
+                  <div className="plan-includes">INCLUDES</div>
+                  <ul>{plan.features.map((feature) => <li key={feature}><Check size={14} />{feature}</li>)}</ul>
+                </article>
+                );
+              })}
+            </div>
+            <p className="pricing-disclaimer">Plan names, features, and prices are illustrative and may differ from currently available offerings.</p>
+          </section>
+
+          <section className="faq-section section-shell" id="faq">
+            <div className="faq-layout">
+              <div className="faq-intro">
+                <span className="eyebrow">GOOD QUESTIONS</span>
+                <h2>Wondering how it works?</h2>
+                <p>Here are a few things learners often ask before they begin.</p>
+                <Link to="/register" className="text-link">Start exploring <ArrowRight size={15} /></Link>
+              </div>
+              <div className="faq-list">
+                {faqs.map((faq) => (
+                  <details className="faq-item" key={faq.question}>
+                    <summary>{faq.question}<span className="faq-chevron"><ArrowDownRight size={17} /></span></summary>
+                    <p>{faq.answer}</p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="final-cta-section section-shell">
+            <div className="final-cta">
+              <div className="cta-decoration cta-decoration-one" aria-hidden="true" />
+              <div className="cta-decoration cta-decoration-two" aria-hidden="true" />
+              <div className="cta-content">
+                <span className="eyebrow">YOUR NEXT STEP IS CLOSER THAN YOU THINK</span>
+                <h2>Ready to find your way?</h2>
+                <p>Start with a free assessment and turn a big goal into your next small win.</p>
+                <Link to="/register" className="button button-light button-large">Start your free assessment <ArrowRight size={17} /></Link>
+              </div>
+              <div className="cta-compass" aria-hidden="true"><Compass size={82} strokeWidth={1.1} /></div>
+            </div>
+          </section>
+        </main>
+
+        <footer className="landing-footer">
+          <div className="footer-main">
+            <div className="footer-brand">
+              <a className="brand-lockup" href="#top" aria-label="StudySync AI home">
+                <span className="brand-mark"><Compass size={21} strokeWidth={2.2} /></span>
+                <span className="brand-wordmark">studysync<span>ai</span></span>
+              </a>
+              <p>Your academic GPS. A little more clarity for every step of your learning journey.</p>
+            </div>
+            <div className="footer-links">
+              <div><strong>Explore</strong><a href="#how-it-works">How it works</a><a href="#features">AI features</a><a href="#exams">Exam pathways</a></div>
+              <div><strong>StudySync</strong><Link to="/login">Sign in</Link><Link to="/register">Create account</Link><a href="#pricing">Plans</a></div>
+              <div><strong>Good to know</strong><a href="#faq">FAQs</a><a href="mailto:hello@studysync.ai">Get in touch</a></div>
+            </div>
+          </div>
+          <div className="footer-bottom"><span>© {currentYear} StudySync AI. Made for learners with big goals.</span><span>Built to support your next study session.</span></div>
+        </footer>
+      </div>
+    </MotionConfig>
+  );
+}
+
+export default HomePage;

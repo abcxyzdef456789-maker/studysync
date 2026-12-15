@@ -1,23 +1,24 @@
 // frontend/src/App.jsx
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { lazy, Suspense, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CurriculumProvider } from './context/CurriculumContext';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 
-// Pages
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import SyllabusUploadPage from './pages/SyllabusUploadPage';
-import AssessmentPage from './pages/AssessmentPage';
-import LearningDNAPage from './pages/LearningDNAPage';
-import RoadmapPage from './pages/RoadmapPage';
-import ResourcesPage from './pages/ResourcesPage';
-import AnalyticsPage from './pages/AnalyticsPage';
-import PredictorPage from './pages/PredictorPage';
+const HomePage = lazy(() => import('./pages/HomePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const SyllabusUploadPage = lazy(() => import('./pages/SyllabusUploadPage'));
+const AssessmentPage = lazy(() => import('./pages/AssessmentPage'));
+const LearningDNAPage = lazy(() => import('./pages/LearningDNAPage'));
+const RoadmapPage = lazy(() => import('./pages/RoadmapPage'));
+const ResourcesPage = lazy(() => import('./pages/ResourcesPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const PredictorPage = lazy(() => import('./pages/PredictorPage'));
+const ParentTeacherDashboardPage = lazy(() => import('./pages/ParentTeacherDashboardPage'));
+const LearningHubPage = lazy(() => import('./pages/LearningHubPage'));
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -46,7 +47,7 @@ class ErrorBoundary extends React.Component {
               <button
                 onClick={() => {
                   this.setState({ hasError: false });
-                  window.location.href = '/dashboard';
+                  window.location.href = `${import.meta.env.BASE_URL}dashboard`;
                 }}
                 className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs cursor-pointer transition shadow-md"
               >
@@ -68,7 +69,13 @@ class ErrorBoundary extends React.Component {
 }
 
 function DashboardLayout({ children }) {
+  const { user, authLoading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  if (authLoading) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-slate-500" role="status">Loading your account…</div>;
+  }
+  if (!user) return <Navigate to="/login" replace />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
@@ -152,6 +159,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/learn"
+        element={
+          <DashboardLayout>
+            <LearningHubPage />
+          </DashboardLayout>
+        }
+      />
+      <Route
         path="/analytics"
         element={
           <DashboardLayout>
@@ -167,6 +182,15 @@ function AppRoutes() {
           </DashboardLayout>
         }
       />
+      <Route
+        path="/parent-teacher"
+        element={
+          <DashboardLayout>
+            <ParentTeacherDashboardPage />
+          </DashboardLayout>
+        }
+      />
+      <Route path="/privacy" element={<Navigate to="/dashboard" replace />} />
 
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -179,8 +203,10 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <CurriculumProvider>
-          <BrowserRouter>
-            <AppRoutes />
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-slate-500" role="status">Loading your study space…</div>}>
+              <AppRoutes />
+            </Suspense>
           </BrowserRouter>
         </CurriculumProvider>
       </AuthProvider>

@@ -14,98 +14,78 @@ import {
   Database,
   Trophy,
   Navigation,
+  Timer,
   Check,
   BookOpen,
   ChevronDown
 } from 'lucide-react';
-import { fetchFromApi } from '../api';
+import { Link } from 'react-router-dom';
+import { requestFromApi } from '../api';
 import { useCurriculum } from '../context/CurriculumContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function RoadmapPage() {
   const { syllabusList, activeSyllabusId, switchSubject, activeSyllabus } = useCurriculum();
+  const { logStudySession } = useAuth();
   const [roadmap, setRoadmap] = useState([]);
   const [subjectName, setSubjectName] = useState('University Curriculum');
   const [routeTheme, setRouteTheme] = useState('Academic GPS Trajectory');
   const [loading, setLoading] = useState(false);
+  const [roadmapError, setRoadmapError] = useState('');
+  const [studyNotice, setStudyNotice] = useState('');
+  const [loggingTopic, setLoggingTopic] = useState('');
 
   useEffect(() => {
+    let active = true;
     async function loadRoadmap() {
       setLoading(true);
-      const data = await fetchFromApi('/roadmap');
-      if (data && data.weeks) {
+      setRoadmap([]);
+      setRoadmapError('');
+      setSubjectName(activeSyllabus?.subjectName || 'University Curriculum');
+      try {
+        const data = await requestFromApi(
+          `/roadmap/?syllabusId=${encodeURIComponent(activeSyllabusId)}`
+        );
+        if (!active) return;
         setRoadmap(data.weeks);
-        if (data.subjectName) setSubjectName(data.subjectName);
-        if (data.routeTheme) setRouteTheme(data.routeTheme);
-      } else {
-        // Fallback weeks
-        setRoadmap([
-          {
-            week: 'Week 1',
-            title: 'Transactions & Concurrency Control Drill',
-            description: 'Bridge critical gap in ACID properties, View vs Conflict Serializability, and 2PL lock protocols.',
-            status: 'current',
-            estimatedHours: 8,
-            priority: 'Critical',
-            routeColor: '#EF4444',
-            milestones: [
-              { id: 'm1', title: 'Review ACID & Transaction State Transition Diagrams', done: true },
-              { id: 'm2', title: 'Solve 10 Precedence Graph Conflict Serializability Problems', done: true },
-              { id: 'm3', title: 'Master Strict vs Rigorous 2-Phase Locking Protocols', done: false },
-              { id: 'm4', title: 'Pass Module Assessment Quiz (Goal: >= 80%)', done: false }
-            ]
-          },
-          {
-            week: 'Week 2',
-            title: 'Normalization & Functional Dependency Deep Dive',
-            description: 'Convert 35% weak score to mastery through rigorous decomposition proofs from 1NF to BCNF.',
-            status: 'upcoming',
-            estimatedHours: 9,
-            priority: 'High',
-            routeColor: '#F59E0B',
-            milestones: [
-              { id: 'm5', title: "Calculate Canonical Covers & Minimal Covers of FDs", done: false },
-              { id: 'm6', title: 'Perform 3NF Synthesis and BCNF Decomposition', done: false },
-              { id: 'm7', title: 'Verify Lossless Join property with Tableau method', done: false },
-              { id: 'm8', title: 'Benchmark with 15 Previous Year Gate/University Exam Questions', done: false }
-            ]
-          },
-          {
-            week: 'Week 3',
-            title: 'Practice SQL Subqueries & Relational Algebra',
-            description: 'Consolidate your strong foundation into 95%+ speed and syntax fluency for high-scoring sections.',
-            status: 'upcoming',
-            estimatedHours: 6,
-            priority: 'Medium',
-            routeColor: '#2563EB',
-            milestones: [
-              { id: 'm9', title: 'Practice Correlated Nested Queries with EXISTS/NOT EXISTS', done: false },
-              { id: 'm10', title: 'Formulate Tuple Relational Calculus queries', done: false },
-              { id: 'm11', title: 'Write 5 complex queries involving Window Functions and CTEs', done: false }
-            ]
-          },
-          {
-            week: 'Week 4',
-            title: 'Full-Scale DBMS Mock Exam & Readiness Validation',
-            description: 'Simulate 3-hour timed final exam conditions, track score predictive accuracy, and finalize readiness.',
-            status: 'upcoming',
-            estimatedHours: 5,
-            priority: 'Crucial',
-            routeColor: '#10B981',
-            milestones: [
-              { id: 'm12', title: 'Timed Mock Exam 1 (Comprehensive 100 Marks)', done: false },
-              { id: 'm13', title: 'Review AI Error Diagnostics on missed questions', done: false },
-              { id: 'm14', title: 'Final Academic GPS Stamp: Exam Ready 90%+', done: false }
-            ]
-          }
-        ]);
+        setSubjectName(data.subjectName || activeSyllabus?.subjectName || 'University Curriculum');
+        setRouteTheme(data.routeTheme || 'Academic GPS Trajectory');
+      } catch (error) {
+        if (active) setRoadmapError(error.message || 'Could not load this curriculum roadmap.');
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
     }
     loadRoadmap();
-  }, [activeSyllabusId]);
+    return () => {
+      active = false;
+    };
+  }, [activeSyllabusId, activeSyllabus?.subjectName]);
+
+  const handleSyllabusSwitch = async (syllabusId) => {
+    try {
+      await switchSubject(syllabusId);
+      setRoadmapError('');
+    } catch (error) {
+      setRoadmapError(error.message || 'Could not change the active curriculum.');
+    }
+  };
+
+  const handleLogStudySession = async (topic) => {
+    setLoggingTopic(topic);
+    setStudyNotice('');
+    try {
+      await logStudySession(25, topic, false, activeSyllabusId);
+      setStudyNotice(`Logged 25 minutes for ${topic}. Complete its diagnostic to update your route.`);
+    } catch (error) {
+      setRoadmapError(error.message || 'Could not save your study session.');
+    } finally {
+      setLoggingTopic('');
+    }
+  };
 
   const toggleMilestone = async (weekIdx, mId) => {
-    // Optimistic UI update
+    const previousRoadmap = roadmap;
     setRoadmap((prev) =>
       prev.map((week, wIdx) => {
         if (wIdx !== weekIdx) return week;
@@ -118,10 +98,19 @@ export default function RoadmapPage() {
       })
     );
 
-    await fetchFromApi('/roadmap/toggle-milestone', {
-      method: 'POST',
-      body: JSON.stringify({ weekIndex: weekIdx, milestoneId: mId })
-    });
+    try {
+      await requestFromApi('/roadmap/toggle-milestone', {
+        method: 'POST',
+        body: JSON.stringify({
+          weekIndex: weekIdx,
+          milestoneId: mId,
+          syllabusId: activeSyllabusId
+        })
+      });
+    } catch (error) {
+      setRoadmap(previousRoadmap);
+      setRoadmapError(error.message || 'Could not save this roadmap milestone.');
+    }
   };
 
   const getWeekIcon = (idx) => {
@@ -147,7 +136,7 @@ export default function RoadmapPage() {
             Personalized GPS Study Roadmap
           </h1>
           <p className="text-slate-600 text-sm mt-1">
-            Dynamic study trajectory calculated by AI. Reroutes your effort to weakest topics first for maximum score gain.
+            Your active curriculum sets the route. Diagnostic results move chapters that need more practice to the top.
           </p>
         </div>
 
@@ -160,7 +149,8 @@ export default function RoadmapPage() {
             </label>
             <select
               value={activeSyllabusId}
-              onChange={(e) => switchSubject(e.target.value)}
+              onChange={(e) => handleSyllabusSwitch(e.target.value)}
+              disabled={loading}
               className="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none cursor-pointer pr-2 max-w-[200px] truncate"
             >
               {syllabusList.map((s) => (
@@ -183,7 +173,7 @@ export default function RoadmapPage() {
             <div className="flex items-center gap-2 text-xs text-blue-400 font-bold uppercase tracking-wider">
               <span>GPS Mode: Active Guidance</span>
               <span>•</span>
-              <span className="text-emerald-400">ETA: Exam Day Nov 20</span>
+              <span className="text-emerald-400">Curriculum-specific guidance</span>
             </div>
             <h3 className="text-xl font-heading font-bold text-white mt-0.5">
               Route: {routeTheme || `Sprint for ${subjectName}`}
@@ -208,7 +198,31 @@ export default function RoadmapPage() {
         </div>
       </div>
 
+      {studyNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+          {studyNotice}
+        </div>
+      )}
+
       {/* Visual GPS Route Timeline */}
+      {roadmapError ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert">
+          {roadmapError}
+        </div>
+      ) : loading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500" role="status">
+          Loading the {subjectName} roadmap…
+        </div>
+      ) : roadmap.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <BookOpen className="mx-auto mb-3 h-8 w-8 text-blue-600" />
+          <h2 className="font-bold text-slate-900">No chapters in this curriculum yet</h2>
+          <p className="mt-1 text-sm text-slate-600">Add a syllabus to build a roadmap for {subjectName}.</p>
+          <Link to="/upload-syllabus" className="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">
+            Add syllabus
+          </Link>
+        </div>
+      ) : (
       <div className="relative pl-6 md:pl-10 space-y-8 before:content-[''] before:absolute before:left-3 md:before:left-5 before:top-4 before:bottom-4 before:w-1 before:bg-gradient-to-b before:from-red-500 before:via-amber-400 before:to-emerald-500 before:rounded-full">
         {roadmap.map((week, idx) => {
           const completedCount = week.milestones?.filter((m) => m.done).length || 0;
@@ -285,6 +299,39 @@ export default function RoadmapPage() {
                   {week.description}
                 </p>
 
+                <div className="mb-5 flex flex-wrap gap-2">
+                  {week.chapters?.[0] && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleLogStudySession(week.chapters[0])}
+                        disabled={Boolean(loggingTopic)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <Timer className="h-4 w-4" />
+                        {loggingTopic === week.chapters[0] ? 'Saving session…' : 'Log 25-minute study session'}
+                      </button>
+                      <Link
+                        to={`/assessment?topic=${encodeURIComponent(week.chapters[0])}`}
+                        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+                      >
+                        <BookOpen className="h-4 w-4" />
+                        Take topic diagnostic
+                      </Link>
+                    </>
+                  )}
+                </div>
+
+                {week.chapters?.length > 0 && (
+                  <div className="mb-5 flex flex-wrap gap-2" aria-label="Chapters in this waypoint">
+                    {week.chapters.map((chapter) => (
+                      <span key={chapter} className="rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-800">
+                        {chapter}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {/* Milestone Checklist */}
                 <div className="space-y-2.5 pt-4 border-t border-slate-200/80">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -322,6 +369,7 @@ export default function RoadmapPage() {
           );
         })}
       </div>
+      )}
     </div>
   );
 }
